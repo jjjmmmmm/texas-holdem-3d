@@ -38,3 +38,34 @@ for i, (brand, bg) in enumerate(zip(brands, backgrounds)):
     pen.line((x+52,y+161,x+204,y+161), fill=ink, width=2)
     pen.text((x+128, y+202), "SMALL BATCH  /  750 ML", fill=ink, font=mark_font, anchor="mm")
 labels.save(library / "bar-labels.jpg", quality=91, optimize=True)
+
+poster = Image.new("RGB", (620, 900), "#432a1d")
+pen = ImageDraw.Draw(poster)
+poster_title = ImageFont.truetype("C:/Windows/Fonts/georgiab.ttf", 70)
+poster_caps = ImageFont.truetype("C:/Windows/Fonts/georgia.ttf", 29)
+pen.rectangle((23, 23, 597, 877), outline="#c09559", width=3)
+pen.rectangle((39, 39, 581, 861), outline="#87643e", width=1)
+for y, word in [(128,"LATE"),(214,"LAMP")]:
+    pen.text((310,y),word,anchor="mm",font=poster_title,fill="#f0cf8f")
+pen.line((155,278,465,278),fill="#b6874f",width=2)
+pen.text((310,330),"POKER & SPIRITS",anchor="mm",font=poster_caps,fill="#c79a60")
+pen.ellipse((177,398,443,664),fill="#2e2621",outline="#c09559",width=3)
+pen.polygon([(310,432),(390,541),(366,573),(323,560),(339,617),(281,617),(297,560),(254,573),(230,541)],fill="#c09559")
+pen.text((310,752),"TEXAS HOLD'EM",anchor="mm",font=poster_caps,fill="#f0cf8f")
+pen.text((310,807),"LEAVE A LIGHT ON",anchor="mm",font=mark_font,fill="#c79a60")
+poster.save(library / "house-poster.jpg", quality=91, optimize=True)
+
+carpet = Image.new("RGB", (1280, 832), "#442525")
+pen = ImageDraw.Draw(carpet)
+for inset, colour, width in [(23,"#786045",8),(45,"#9f7351",4),(72,"#2e3630",14),(97,"#806442",3),(115,"#966a50",2)]:
+    pen.rectangle((inset,inset,1279-inset,831-inset),outline=colour,width=width)
+for x in range(161, 1140, 113):
+    for y in range(147, 686, 107):
+        size = 43
+        pen.polygon([(x,y-size),(x+size,y),(x,y+size),(x-size,y)],outline="#957253",width=2)
+        pen.polygon([(x,y-18),(x+18,y),(x,y+18),(x-18,y)],outline="#805842",width=2)
+        pen.ellipse((x-4,y-4,x+4,y+4),fill="#9a784f")
+fibre = wool.resize(carpet.size)
+fibre_noise = [round((value-108)*.32) for value in range(256)]
+carpet.putdata([tuple(max(0,min(255,c+fibre_noise[t])) for c in px) for px,t in zip(carpet.getdata(), fibre.getdata())])
+carpet.save(library / "woven-house-rug.jpg", quality=91, optimize=True)

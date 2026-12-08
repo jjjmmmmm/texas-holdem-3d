@@ -45,4 +45,4 @@ if __name__ == "__main__":
     LIBRARY.mkdir(exist_ok=True)
     with ThreadPoolExecutor(max_workers=5) as pool:
         list(pool.map(fetch_texture, ["factory_brick", "smoked_walnut_veneer", "brown_leather", "terrazzo_tiles"]))
-        list(pool.map(fetch_model, ["sofa_02", "mid_century_lounge_chair"]))
+        list(pool.map(fetch_model, ["sofa_02", "mid_century_lounge_chair", "potted_plant_04"]))
