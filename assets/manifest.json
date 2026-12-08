@@ -1,0 +1,289 @@
+{
+  "params": {
+    "felt_top_z": 0.75,
+    "felt_half_len": 0.45,
+    "felt_radius": 0.72,
+    "rail_width": 0.13,
+    "chip_radius": 0.0195,
+    "chip_thick": 0.0033,
+    "chip_relief": 0.0003,
+    "card_w": 0.0635,
+    "card_h": 0.0889,
+    "card_t": 0.0012,
+    "button_radius": 0.0245,
+    "seat_angles_deg": [
+      270.0,
+      180.0,
+      90.0,
+      0.0
+    ],
+    "cup_xy": [
+      0.0,
+      -0.788,
+      -1.238,
+      0.0,
+      0.0,
+      0.788,
+      1.238,
+      0.0
+    ]
+  },
+  "assets": [
+    {
+      "id": "table",
+      "label": "赌桌",
+      "file": "assets/table.glb",
+      "tris": 8212,
+      "instances": 1,
+      "dims": [
+        2.6,
+        1.7,
+        0.783
+      ],
+      "bytes": 340116,
+      "nodes": 5,
+      "materials": 6,
+      "extensions": [
+        "KHR_materials_clearcoat",
+        "KHR_materials_emissive_strength"
+      ]
+    },
+    {
+      "id": "chairs",
+      "label": "座椅 ×4",
+      "file": "assets/chairs.glb",
+      "tris": 2184,
+      "instances": 4,
+      "dims": [
+        0.52,
+        0.60734,
+        1.19802
+      ],
+      "bytes": 60588,
+      "nodes": 4,
+      "materials": 2,
+      "extensions": [
+        "KHR_materials_clearcoat"
+      ]
+    },
+    {
+      "id": "chip_25",
+      "label": "筹码 25(red)",
+      "file": "assets/chip_25.glb",
+      "tris": 1734,
+      "instances": 1,
+      "dims": [
+        0.039,
+        0.039,
+        0.0036
+      ],
+      "bytes": 66940,
+      "nodes": 1,
+      "materials": 1,
+      "extensions": [
+        "KHR_materials_clearcoat"
+      ]
+    },
+    {
+      "id": "chip_100",
+      "label": "筹码 100(blue)",
+      "file": "assets/chip_100.glb",
+      "tris": 2002,
+      "instances": 1,
+      "dims": [
+        0.039,
+        0.039,
+        0.0036
+      ],
+      "bytes": 77604,
+      "nodes": 1,
+      "materials": 1,
+      "extensions": [
+        "KHR_materials_clearcoat"
+      ]
+    },
+    {
+      "id": "chip_500",
+      "label": "筹码 500(black)",
+      "file": "assets/chip_500.glb",
+      "tris": 2052,
+      "instances": 1,
+      "dims": [
+        0.039,
+        0.039,
+        0.0036
+      ],
+      "bytes": 80016,
+      "nodes": 1,
+      "materials": 1,
+      "extensions": [
+        "KHR_materials_clearcoat"
+      ]
+    },
+    {
+      "id": "chip_1000",
+      "label": "筹码 1000(gold)",
+      "file": "assets/chip_1000.glb",
+      "tris": 2192,
+      "instances": 1,
+      "dims": [
+        0.039,
+        0.039,
+        0.0036
+      ],
+      "bytes": 88092,
+      "nodes": 1,
+      "materials": 1,
+      "extensions": [
+        "KHR_materials_clearcoat"
+      ]
+    },
+    {
+      "id": "chipstack_5",
+      "label": "筹码堆 5 枚",
+      "file": "assets/chipstack_5.glb",
+      "tris": 1734,
+      "instances": 5,
+      "dims": [
+        0.03909,
+        0.03913,
+        0.0168
+      ],
+      "bytes": 67552,
+      "nodes": 1,
+      "materials": 1,
+      "extensions": [
+        "KHR_materials_clearcoat",
+        "EXT_mesh_gpu_instancing"
+      ]
+    },
+    {
+      "id": "chipstack_10",
+      "label": "筹码堆 10 枚",
+      "file": "assets/chipstack_10.glb",
+      "tris": 1734,
+      "instances": 10,
+      "dims": [
+        0.03912,
+        0.03908,
+        0.0333
+      ],
+      "bytes": 67760,
+      "nodes": 1,
+      "materials": 1,
+      "extensions": [
+        "KHR_materials_clearcoat",
+        "EXT_mesh_gpu_instancing"
+      ]
+    },
+    {
+      "id": "chipstack_25",
+      "label": "筹码堆 25 枚",
+      "file": "assets/chipstack_25.glb",
+      "tris": 1734,
+      "instances": 25,
+      "dims": [
+        0.03913,
+        0.03916,
+        0.0828
+      ],
+      "bytes": 68360,
+      "nodes": 1,
+      "materials": 1,
+      "extensions": [
+        "KHR_materials_clearcoat",
+        "EXT_mesh_gpu_instancing"
+      ]
+    },
+    {
+      "id": "chipstack_50",
+      "label": "筹码堆 50 枚",
+      "file": "assets/chipstack_50.glb",
+      "tris": 1734,
+      "instances": 50,
+      "dims": [
+        0.03916,
+        0.03916,
+        0.1653
+      ],
+      "bytes": 69360,
+      "nodes": 1,
+      "materials": 1,
+      "extensions": [
+        "KHR_materials_clearcoat",
+        "EXT_mesh_gpu_instancing"
+      ]
+    },
+    {
+      "id": "button_dealer",
+      "label": "按钮 D",
+      "file": "assets/button_dealer.glb",
+      "tris": 772,
+      "instances": 1,
+      "dims": [
+        0.049,
+        0.049,
+        0.0057
+      ],
+      "bytes": 27820,
+      "nodes": 1,
+      "materials": 1,
+      "extensions": [
+        "KHR_materials_clearcoat"
+      ]
+    },
+    {
+      "id": "button_sb",
+      "label": "按钮 SB",
+      "file": "assets/button_sb.glb",
+      "tris": 978,
+      "instances": 1,
+      "dims": [
+        0.049,
+        0.049,
+        0.0057
+      ],
+      "bytes": 38280,
+      "nodes": 1,
+      "materials": 1,
+      "extensions": [
+        "KHR_materials_clearcoat"
+      ]
+    },
+    {
+      "id": "button_bb",
+      "label": "按钮 BB",
+      "file": "assets/button_bb.glb",
+      "tris": 948,
+      "instances": 1,
+      "dims": [
+        0.049,
+        0.049,
+        0.0057
+      ],
+      "bytes": 37108,
+      "nodes": 1,
+      "materials": 1,
+      "extensions": [
+        "KHR_materials_clearcoat"
+      ]
+    },
+    {
+      "id": "card_back",
+      "label": "扑克牌背",
+      "file": "assets/card_back.glb",
+      "tris": 92,
+      "instances": 1,
+      "dims": [
+        0.0635,
+        0.0889,
+        0.0012
+      ],
+      "bytes": 193076,
+      "nodes": 1,
+      "materials": 2,
+      "extensions": []
+    }
+  ],
+  "total_unique_tris": 28102
+}

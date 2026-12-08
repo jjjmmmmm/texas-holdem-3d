@@ -1,0 +1,7 @@
+/.mimosa/
+/.zcode-site/stage/dist/
+__pycache__/
+*.py[cod]
+*.blend[0-9]*
+.DS_Store
+Thumbs.db

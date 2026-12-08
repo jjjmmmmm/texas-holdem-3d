@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>留灯酒馆 · 德州扑克</title>
+<!-- 内联图标（黑桃）：避免浏览器请求 /favicon.ico 落空报 404 -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='54' font-size='56'%3E%E2%99%A0%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<style>
+/*@@CSS@@*/
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.min.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+  }
+}
+</script>
+<!-- 模块图里的 5 个文件一起开始下载。默认情况下，要等外层模块下载并解析完，才会去请求它内部依赖的文件
+     （GLTFLoader → BufferGeometryUtils 是第二层），首次打开时因此多等一倍的时间 -->
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.min.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/loaders/GLTFLoader.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/utils/BufferGeometryUtils.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/controls/OrbitControls.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/environments/RoomEnvironment.js">
+</head>
+<body>
+<canvas id="gl" aria-label="3D 德州扑克牌桌"></canvas>
+<div id="vignette"></div>
+
+<div id="hud">
+  <header id="topbar">
+    <div id="info" role="status" aria-live="polite">
+      <div class="brand"><span class="suit">♠</span><span>留灯酒馆<small>TEXAS HOLD’EM</small></span></div>
+      <div class="stat"><label>底池</label><b id="info-pot">0</b></div>
+      <div class="stat"><label>轮次</label><b id="info-street">—</b></div>
+      <div class="stat"><label>盲注</label><b id="info-blinds">100 / 200</b></div>
+      <div class="stat"><label>局数</label><b id="info-hand">0</b></div>
+      <div class="stat actor" id="info-actor-wrap"><label>当前行动</label><b id="info-actor">—</b></div>
+    </div>
+    <nav id="toolbar">
+      <button id="btn-table" class="tool" type="button">入座开桌</button>
+      <button id="btn-bar" class="tool" type="button">吧台酒单</button>
+      <select id="room-view" class="tool" aria-label="酒馆视角">
+        <option value="bar">吧台</option>
+        <option value="entry">入口</option>
+        <option value="guests">窗边客座</option>
+        <option value="service">吧台工作区</option>
+      </select>
+      <button id="btn-leave" class="tool hidden" type="button">结束本桌</button>
+      <button id="btn-notebook" class="tool" type="button">手记</button>
+      <button id="btn-puzzles" class="tool" type="button">练习</button>
+      <button id="btn-replay" class="tool disabled" title="完成一手后可回放">回放</button>
+      <button id="btn-settings" class="tool" title="设置" aria-label="设置">设置</button>
+    </nav>
+  </header>
+
+  <div id="board" class="card-row" aria-label="公共牌"></div>
+  <div id="table-equity" role="status"></div>
+  <div id="seats"></div>
+
+  <div id="tray" class="idle">
+    <div id="hole" class="card-row" aria-label="你的底牌"></div>
+    <div id="hand-name"></div>
+  </div>
+
+  <section id="actions" class="panel hidden" aria-label="操作面板">
+    <div class="coach-inline hidden" id="coach-inline"></div>
+    <div class="raise-row">
+      <div class="raise-head"><span id="raise-label">加注到</span><b id="raise-value">0</b></div>
+      <div id="slider" role="slider" tabindex="0" aria-label="加注额度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="track"><div class="fill"></div></div>
+        <div class="thumb"></div>
+      </div>
+      <div class="quick">
+        <button type="button" data-size="min">最小</button>
+        <button type="button" data-size="half">½ 池</button>
+        <button type="button" data-size="pot">底池</button>
+        <button type="button" data-size="allin">全下</button>
+      </div>
+    </div>
+    <div class="btn-row">
+      <button type="button" id="act-fold" class="btn fold">弃牌</button>
+      <button type="button" id="act-check" class="btn check">过牌</button>
+      <button type="button" id="act-call" class="btn call">跟注</button>
+      <button type="button" id="act-raise" class="btn raise">加注</button>
+    </div>
+  </section>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+  <div id="table-banner" class="hidden" role="status"><b></b><small></small></div>
+  <div id="perf" class="hidden"></div>
+
+  <div id="result" class="modal panel hidden" role="dialog" aria-labelledby="res-title">
+    <h2 id="res-title">结算</h2>
+    <div class="sub" id="res-sub"></div>
+    <div id="res-board"></div>
+    <table id="res-table">
+      <thead><tr><th>玩家</th><th>底牌</th><th>牌型</th><th>盈亏</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div id="res-pots"></div>
+    <div class="foot">
+      <button type="button" id="res-review" class="hidden">教练复盘</button>
+      <button type="button" id="res-replay">查看本局回放</button>
+      <button type="button" id="res-next" class="primary">继续下一局</button>
+      <button type="button" id="res-restart">重新开始</button>
+      <button type="button" id="res-leave">返回吧台</button>
+    </div>
+  </div>
+
+  <section id="replay" class="panel hidden" aria-label="牌局回放">
+    <div class="panel-head">
+      <b>牌局回放</b><span id="replay-title"></span><span id="replay-pos">0 / 0</span>
+      <button type="button" id="replay-close">退出回放</button>
+    </div>
+    <ol id="replay-list"></ol>
+    <div class="replay-ctl">
+      <button type="button" data-step="first" title="回到开局">⏮</button>
+      <button type="button" data-step="prev" title="上一步">◀</button>
+      <button type="button" data-step="play">▶ 播放</button>
+      <button type="button" data-step="next" title="下一步">▶</button>
+      <button type="button" data-step="last" title="跳到最后">⏭</button>
+      <button type="button" id="replay-practice" class="hidden">从这里重打</button>
+    </div>
+  </section>
+
+  <div id="help" class="modal panel hidden" role="dialog" aria-labelledby="help-title">
+    <h2 id="help-title">操作与规则</h2>
+    <dl>
+      <dt>旋转视角</dt><dd>鼠标左键拖拽（触屏单指拖动）</dd>
+      <dt>缩放</dt><dd>滚轮（触屏双指捏合）</dd>
+      <dt>行动</dt><dd>右下角面板：弃牌 / 过牌 / 跟注 / 加注；拖动滑杆或用快捷额度设定加注数额，方向键可微调</dd>
+      <dt>牌局回放</dt><dd>完成一局后可回放：相机自动切到上帝视角，逐步重现每次下注；点击列表可跳转</dd>
+      <dt>规则</dt><dd>2–8 人无限注德州扑克，起始筹码 10,000，初始盲注 100 / 200。摊牌时最佳 5 张会被高亮。</dd>
+      <dt>资产</dt><dd>牌桌、座椅、筹码、庄家钮、牌背均为 Blender 生成的 GLB 模型（内嵌于本文件），牌面由 Canvas 程序化绘制。</dd>
+    </dl>
+    <div class="foot" style="margin-top:16px"><button type="button" id="help-close" class="primary">知道了</button></div>
+  </div>
+</div>
+
+<dialog id="lounge" aria-labelledby="lounge-title">
+  <div class="lounge-head"><h2 id="lounge-title"></h2><button type="button" id="lounge-close" aria-label="关闭">×</button></div>
+  <div id="lounge-body"></div>
+</dialog>
+<template id="table-settings">
+  <form class="table-form">
+    <label>总人数 <select name="count"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label>
+    <label>桌型 <select name="mode"><option value="regular">常客桌</option><option value="strangers">陌生人桌</option><option value="tournament">短锦标赛</option></select></label>
+    <label>对手风格 <select name="visibility"><option value="open">公开风格</option><option value="observe">仅公开观察</option><option value="hidden">完全隐藏</option></select></label>
+    <label>教练 <select name="coach"><option value="off">关闭</option><option value="review">仅牌后复盘</option><option value="live">桌边提示与复盘</option></select></label>
+    <fieldset><legend>邀请常客 <small id="invite-limit"></small></legend><div class="invite-list"></div></fieldset>
+    <p class="form-note" aria-live="polite"></p>
+    <button type="submit" class="primary">开始对局</button>
+  </form>
+</template>
+
+<div id="loading">
+  <div class="logo"><span class="suit">♠</span> 留灯酒馆</div>
+  <div class="sub">无限注德州扑克</div>
+  <div class="load-track"><div id="load-bar"></div></div>
+  <div id="load-status">正在加载 three.js…</div>
+</div>
+<pre id="testout" hidden></pre>
+
+<script type="application/json" id="glb-data">/*@@GLB_DATA@@*/</script>
+<script type="application/json" id="audio-data">/*@@AUDIO_DATA@@*/</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const GLB_B64 = JSON.parse(document.getElementById('glb-data').textContent);
+const AUDIO_B64 = JSON.parse(document.getElementById('audio-data').textContent);
+// 计时起点：three.js 及其插件已从 CDN 加载完毕、模块开始执行的时刻
+const MODULE_START_MS = performance.now();
+/*@@JS@@*/
+
+// 等首帧渲染完成后再触发 load（出错了也放行，加载层里会显示原因）
+await PK.ready.catch(() => {});
+</script>
+</body>
+</html>
