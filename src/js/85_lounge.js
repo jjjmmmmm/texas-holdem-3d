@@ -26,6 +26,7 @@
     let source = load().table || {};
     try { source = JSON.parse(params.get('table')) || source; } catch (_) { /* 使用本地设置 */ }
     if (params.has('seats')) source = { ...source, count: Number(params.get('seats')) };
+    if (params.has('room')) source = { ...source, room: params.get('room') };
     return PK.tableOptions(source);
   };
 
@@ -137,6 +138,7 @@
       const fields = form.elements;
       const options = this.game.options;
       ['count', 'mode', 'visibility', 'coach'].forEach((key) => { fields[key].value = options[key]; });
+      fields.room.value = ['standard', 'vip'].includes(this.game.stage.location) ? this.game.stage.location : options.room;
       const list = form.querySelector('.invite-list');
       PK.AI_PROFILES.forEach((profile, id) => {
         const label = element('label');
@@ -165,7 +167,7 @@
       update();
       form.onsubmit = (event) => {
         event.preventDefault();
-        const table = PK.tableOptions({ ...options, count: fields.count.value, mode: fields.mode.value,
+        const table = PK.tableOptions({ ...options, count: fields.count.value, room: fields.room.value, mode: fields.mode.value,
           coach: fields.coach.value, visibility: fields.visibility.value, regulars: inputs.filter((input) => input.checked).map((input) => Number(input.value)) });
         this.state.table = table;
         this.save();

@@ -95,6 +95,19 @@ assert(push(.60) - push(.40) > 3 * (push(.23) - push(.03)), '筹码中段明显�
 assert(push(.60) - push(.40) > 3 * (push(.97) - push(.77)), '筹码入池前减速');
 
 require('../src/js/45_layout.js');
+assert(PK.tableOptions({ room: 'vip' }).room === 'vip' && PK.tableOptions({ room: 'extra' }).room === 'standard',
+  '实体牌桌只接受普通桌和 VIP 包间');
+for (const [room, radius, span] of [['普通桌', .538, .65], ['VIP', .576, .70]]) {
+  for (let count = 2; count <= 8; count++) {
+    const table = new PK.Layout({ feltTopY: .762, feltRadius: radius, feltHalfLen: span }, count, false);
+    for (let seat = 0; seat < count; seat++) {
+      for (let i = 0; i < 20; i++) {
+        const [x, y] = table.chipSlot(seat, i);
+        assert(Math.hypot(Math.max(0, Math.abs(x) - span), y) + .0195 <= radius, `${room} ${count} 人第 ${seat + 1} 席筹码完整落在毛毡`);
+      }
+    }
+  }
+}
 const layoutAssets = { feltTopY: .75, feltRadius: .72, feltHalfLen: .45 };
 for (let count = 2; count <= 8; count++) {
   const layout = new PK.Layout(layoutAssets, count, false);

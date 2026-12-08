@@ -60,8 +60,10 @@
       this.view.cards.resetDeck();
       this.view.reduceMotion = options.motion === 'off';
       this.stage.location = 'table';
+      this.view.env.setTableActive(true, options.room);
+      const { feltTopY, feltRadius, feltHalfLen } = this.view.assets;
+      Object.assign(this.view.layout, { feltY: feltTopY, radius: feltRadius, halfLen: feltHalfLen });
       this.stage.updateProjection();
-      this.view.env.setTableActive(true);
       this.view.applyLayout(false);
       this.stopped = false;
       this.sessionActive = true;
@@ -109,11 +111,12 @@
 
     showRoom(location, animate = true) {
       if (this.sessionActive) return;
+      const crossesVipWall = (this.stage.cameraRoom === 'vip') !== (location === 'vip');
       this.stage.location = location;
-      this.stage.updateProjection();
       this.view.env.setTableActive(false);
+      this.stage.updateProjection();
       this.lounge.updateSessionUi();
-      return this.stage.flyTo(this.stage.defaultView(), animate && !this.view.reduceMotion ? .65 : 0);
+      return this.stage.flyTo(this.stage.defaultView(), animate && !this.view.reduceMotion && !crossesVipWall ? .65 : 0);
     }
 
     waitReplay() {

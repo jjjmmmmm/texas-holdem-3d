@@ -5,7 +5,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 
-const shots = path.join(__dirname, 'shots');
+const shots = path.join(__dirname, '..', 'rebuild', 'previews', 'game');
 const index = pathToFileURL(path.resolve(__dirname, '..', 'index.html'));
 const url = (params) => `${index}?${new URLSearchParams(params)}`;
 const shot = (page, name) => page.screenshot({ path: path.join(shots, `supplement-${name}.png`), animations: 'allow' });
@@ -31,13 +31,15 @@ async function open(browser, view, params) {
   return { page, errors };
 }
 
-async function begin(page, count, mode = 'regular', coach = 'review') {
+async function begin(page, count, mode = 'regular', coach = 'review', room = 'standard') {
   await page.locator('#btn-table').click();
   await page.getByLabel('总人数').selectOption(String(count));
   await page.getByLabel('桌型').selectOption(mode);
+  await page.locator('#lounge select[name="room"]').selectOption(room);
   await page.locator('#lounge select[name="coach"]').selectOption(coach);
   await page.getByRole('button', { name: '开始对局', exact: true }).click();
   await page.waitForFunction((seats) => PK.game.sessionActive && PK.game.engine?.n === seats, count);
+  assert.equal(await page.evaluate(() => PK.game.options.room), room);
 }
 
 async function leave(page) {
@@ -60,6 +62,12 @@ async function playToResult(page) {
 
 async function forceHeadsUpWinner(page) {
   await page.evaluate(() => {
+    const game = PK.game;
+    const startEngine = game.newEngine.bind(game);
+    game.newEngine = () => {
+      startEngine();
+      if (game.engine.n === 2) game.engine.button = 1;
+    };
     const original = PK.PokerEngine.prototype.startHand;
     PK.PokerEngine.prototype.startHand = function (seed, providedDeck) {
       if (this.n !== 2 || providedDeck) return original.call(this, seed, providedDeck);
@@ -81,17 +89,17 @@ async function run() {
       const { view, stage } = PK.game;
       const materials = new Set();
       stage.scene.traverse((o) => { if (o.isMesh && o.material.map) materials.add(o.material.name); });
-      return view.env.bar.visible && view.assets.chairItems.some((part) => part.material.name === 'Wine-red velvet') &&
-        ['Felt', 'Tavern walnut', 'Oiled oak floor', 'Wine-red velvet'].every((name) => materials.has(name));
+      return view.env.bar.visible && view.assets.chairItems.some((part) => part.material.name === 'Charcoal leather') &&
+        ['Bottle-green worsted', 'Smoked walnut veneer', 'Oil-finished plank floor', 'VIP bottle-green worsted'].every((name) => materials.has(name));
     }));
-    for (const spot of ['entry', 'guests', 'service', 'bar']) {
+    for (const spot of ['entry', 'overview', 'guests', 'service', 'vip', 'standard', 'bar']) {
       await page.getByLabel('酒馆视角').selectOption(spot);
       await page.waitForFunction((id) => PK.game.stage.location === id && !PK.game.stage.fly, spot);
       if (spot !== 'bar') await shot(page, 'room-' + spot);
     }
     const barPoint = await page.evaluate(() => {
       const { stage } = PK.game;
-      const projected = stage.controls.target.clone().set(2.95, 1.055, .12).project(stage.camera);
+      const projected = stage.controls.target.clone().set(5.06, 1.123, -5.58).project(stage.camera);
       return [(projected.x + 1) * stage.width / 2, (1 - projected.y) * stage.height / 2];
     });
     await page.mouse.click(...barPoint);
@@ -114,6 +122,14 @@ async function run() {
       await page.locator('#res-next').click();
     }
     assert(await page.locator('#actions').isVisible());
+    assert(await page.evaluate(() => {
+      const stage = PK.game.stage;
+      const initial = stage.defaultView();
+      stage.applyView({ ...initial, azimuth: Math.PI, distance: 4.85 });
+      const staysInPublicRoom = stage.camera.position.z >= -2.991 && stage.scene.getObjectByName('Backdrop').visible;
+      stage.applyView(initial);
+      return staysInPublicRoom;
+    }));
     assert.match(await page.locator('#coach-inline strong').textContent(), /[♠♥♦♣]/);
     assert.match(await page.locator('#coach-inline .coach-odds').textContent(), /摊牌权益/);
     await page.getByText('教练为什么这么选', { exact: true }).click();
@@ -236,9 +252,18 @@ async function run() {
     assert.deepEqual(errors, []);
     await page.close();
 
-    const full = await open(browser, { width: 1440, height: 900 }, { debug: 1, seats: 8, speed: 3 });
+    const full = await open(browser, { width: 1440, height: 900 }, { speed: 3 });
+    await begin(full.page, 8, 'regular', 'review', 'vip');
     await full.page.waitForSelector('#actions:not(.hidden), #result:not(.hidden)');
     assert.equal(await full.page.locator('#seats .seat:visible').count(), 8);
+    assert(await full.page.evaluate(() => {
+      const { game } = PK;
+      const { vip, standard } = game.view.assets.rooms;
+      return vip.table.getWorldPosition(game.stage.controls.target.clone()).length() < .01 &&
+        standard.table.getWorldPosition(game.stage.controls.target.clone()).length() > 5 &&
+        !vip.settledSeats.visible && !standard.table.visible &&
+        Math.abs(game.view.assets.tavern.getObjectByName('VipDoor').rotation.y - Math.PI / 2) < .01;
+    }));
     await shot(full.page, 'eight-seats');
     for (let n = 0; n < 12; n++) {
       assert(await full.page.evaluate((i) => {
@@ -246,8 +271,8 @@ async function run() {
         const view = stage.defaultView();
         stage.applyView({ ...view, azimuth: i * Math.PI / 6, distance: 4.75 });
         const p = stage.camera.position;
-        return stage.scene.getObjectByName('Backdrop').visible && stage.scene.getObjectByName('FrontBar').visible &&
-          p.x >= -4.791 && p.x <= 5.201 && p.z >= -3.691 && p.z <= 3.981 && p.y <= 3.081;
+        return stage.scene.getObjectByName('Backdrop').visible && stage.scene.getObjectByName('VipTable').visible &&
+          p.x >= -2.691 && p.x <= 2.851 && p.z >= -2.081 && p.z <= 2.271 && p.y <= 3.221;
       }, n));
       if (n === 4 || n === 6) await shot(full.page, n === 4 ? 'orbit-side' : 'orbit-back');
     }
@@ -265,7 +290,7 @@ async function run() {
     await full.page.waitForFunction(() => PK.game.engine.phase === 'betting');
     await leave(full.page);
     assert.deepEqual(check.errors.concat(full.errors), []);
-    console.log('PASS  酒馆四机位、七款饮品、行动中点单、教练牌面与复盘重打、全下三段节拍、河牌、派奖、单手及整桌胜利、八人桌环绕与结算');
+    console.log('PASS  七个酒馆机位、普通与 VIP 开桌、点单、教练与重打、全下三段节拍、河牌、派奖、单手和整桌胜利、八人 VIP 环绕与结算');
   } finally { await browser.close(); }
 }
 

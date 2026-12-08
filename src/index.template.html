@@ -26,6 +26,7 @@
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/utils/BufferGeometryUtils.js">
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/controls/OrbitControls.js">
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/environments/RoomEnvironment.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/libs/meshopt_decoder.module.js">
 </head>
 <body>
 <canvas id="gl" aria-label="3D 德州扑克牌桌"></canvas>
@@ -47,7 +48,10 @@
       <select id="room-view" class="tool" aria-label="酒馆视角">
         <option value="bar">吧台</option>
         <option value="entry">入口</option>
-        <option value="guests">窗边客座</option>
+        <option value="overview">酒馆全景</option>
+        <option value="standard">普通牌桌</option>
+        <option value="vip">VIP 包间</option>
+        <option value="guests">休闲社交区</option>
         <option value="service">吧台工作区</option>
       </select>
       <button id="btn-leave" class="tool hidden" type="button">结束本桌</button>
@@ -149,6 +153,7 @@
 <template id="table-settings">
   <form class="table-form">
     <label>总人数 <select name="count"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label>
+    <label>牌桌位置 <select name="room"><option value="standard">普通牌桌</option><option value="vip">VIP 包间</option></select></label>
     <label>桌型 <select name="mode"><option value="regular">常客桌</option><option value="strangers">陌生人桌</option><option value="tournament">短锦标赛</option></select></label>
     <label>对手风格 <select name="visibility"><option value="open">公开风格</option><option value="observe">仅公开观察</option><option value="hidden">完全隐藏</option></select></label>
     <label>教练 <select name="coach"><option value="off">关闭</option><option value="review">仅牌后复盘</option><option value="live">桌边提示与复盘</option></select></label>
@@ -173,6 +178,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 const GLB_B64 = JSON.parse(document.getElementById('glb-data').textContent);
 const AUDIO_B64 = JSON.parse(document.getElementById('audio-data').textContent);

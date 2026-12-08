@@ -5,3 +5,8 @@ __pycache__/
 *.blend[0-9]*
 .DS_Store
 Thumbs.db
+/rebuild/previews/game/*
+!/rebuild/previews/game/supplement-room-overview.png
+!/rebuild/previews/game/supplement-eight-seats.png
+!/rebuild/previews/game/supplement-all-in-impact.png
+!/rebuild/previews/game/supplement-coach-live.png

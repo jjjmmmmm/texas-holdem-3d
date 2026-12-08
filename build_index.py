@@ -18,7 +18,7 @@ SRC = HERE / "src"
 JS_DIR = SRC / "js"
 OUT = HERE / "index.html"
 
-ASSETS = ["table", "tavern", "chip_25", "chip_100", "chip_500", "chip_1000",
+ASSETS = ["tavern", "chip_25", "chip_100", "chip_500", "chip_1000",
           "chipstack_5", "chipstack_10", "chipstack_25", "chipstack_50",
           "button_dealer", "button_sb", "button_bb", "card_back"]
 
@@ -28,7 +28,8 @@ def load_glb_b64():
     data = {}
     total = 0
     for name in ASSETS:
-        path = (ASSET_DIR / (name + ".glb")).resolve()
+        filename = "tavern_rebuilt.glb" if name == "tavern" else name + ".glb"
+        path = (ASSET_DIR / filename).resolve()
         if path.parent != ASSET_DIR.resolve():
             raise RuntimeError("资产路径越界: %s" % path)
         raw = path.read_bytes()

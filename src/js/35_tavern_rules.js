@@ -11,10 +11,10 @@
     coffee: { name: '暖杯咖啡', kind: '咖啡', detail: '陶瓷杯 · 热咖啡和杯垫', message: '刚磨的豆子，杯垫给你垫好了。' },
   };
 
-  PK.DEFAULT_TABLE = { count: 6, visibility: 'observe', coach: 'review', mode: 'regular', regulars: [], motion: 'full' };
+  PK.DEFAULT_TABLE = { count: 6, room: 'standard', visibility: 'observe', coach: 'review', mode: 'regular', regulars: [], motion: 'full' };
   const strangerNames = ['墨客', '旅人', '远客', '夜鸦', '船师', '银匠', '听雨人'];
   const choices = {
-    visibility: ['open', 'observe', 'hidden'], coach: ['off', 'live', 'review'],
+    room: ['standard', 'vip'], visibility: ['open', 'observe', 'hidden'], coach: ['off', 'live', 'review'],
     mode: ['regular', 'strangers', 'tournament'], motion: ['full', 'fast', 'off'],
   };
 

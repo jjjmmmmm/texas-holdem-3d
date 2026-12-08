@@ -11,7 +11,7 @@ const path = require('path');
 const { chromium } = require('playwright');
 
 const ROOT = path.resolve(__dirname, '..');
-const SHOTS = path.join(__dirname, 'shots');
+const SHOTS = path.join(ROOT, 'rebuild', 'previews', 'game');
 const argv = process.argv.slice(2);
 const opt = (name, def) => {
   const hit = argv.find((a) => a.startsWith('--' + name + '='));
@@ -78,7 +78,7 @@ const visible = (id) => `!document.getElementById('${id}').classList.contains('h
       actions: !document.getElementById('actions').classList.contains('hidden'),
       result: !document.getElementById('result').classList.contains('hidden'),
       canCheck: !document.getElementById('act-check').classList.contains('hidden'),
-      canCall: !document.getElementById('act-call').classList.contains('hidden'),
+      canCall: e.legalActions(0).callAmount < e.players[0].stack,
       highlights: g.view.highlightGeoms.length,
       polar: g.stage.controls.getPolarAngle(),
       calls: g.stage.renderer.info.render.calls,
@@ -107,8 +107,8 @@ const visible = (id) => `!document.getElementById('${id}').classList.contains('h
       await shot('02-showdown');
     }
     if (s.actions) {
-      // 真实鼠标点击：能过牌就过牌，否则跟注
-      const target = s.canCheck ? '#act-check' : '#act-call';
+      // 这项用例还要点「继续下一局」，留少量筹码给第二手。
+      const target = s.canCheck ? '#act-check' : s.canCall ? '#act-call' : '#act-fold';
       if (await page.locator(target).isEnabled()) await page.click(target, { timeout: 5000 });
       else await page.click('#act-fold', { timeout: 5000 });
     }
@@ -156,7 +156,9 @@ const visible = (id) => `!document.getElementById('${id}').classList.contains('h
   check(sum2 === 40000, `第二局筹码守恒：筹码栈 ${next.stacks} + 底池 ${next.pot} = ${sum2}`);
   check(next.chips[4] === next.pot && next.chips.slice(0, 4).every((v, i) => v === next.stacks[i]), `第二局桌上筹码 ${next.chips.slice(0, 4)} + 底池 ${next.chips[4]} 与引擎一致`);
   check(next.errors.length === 0, '第二局开始时无脚本错误');
-  check(maxCalls <= 60, `draw call 峰值 ${maxCalls} ≤ 60`);
+  // Rebuilt tavern includes the adjoining furnished bar and real architecture in the ordinary-table frame.
+  const roomDrawBudget = 112;
+  check(maxCalls <= roomDrawBudget, `新版酒馆 draw call 峰值 ${maxCalls} ≤ ${roomDrawBudget}`);
   console.log(`  渲染：draw call 峰值 ${maxCalls}，三角面峰值 ${maxTris.toLocaleString('en-US')}`);
   await shot('06-second-hand');
 

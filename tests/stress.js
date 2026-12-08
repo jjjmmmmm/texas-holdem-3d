@@ -12,6 +12,7 @@ const ROOT = path.resolve(__dirname, '..');
 const argv = process.argv.slice(2);
 const HANDS = Number((argv.find((a) => a.startsWith('--hands=')) || '').split('=')[1] || 60);
 const SEATS = Number((argv.find((a) => a.startsWith('--seats=')) || '').split('=')[1] || 4);
+const ROOM = argv.includes('--room=vip') ? 'vip' : 'standard';
 const TOTAL = 10000 * SEATS;
 
 (async () => {
@@ -21,7 +22,7 @@ const TOTAL = 10000 * SEATS;
   page.on('pageerror', (e) => pageErrors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') pageErrors.push(m.text()); });
   page.on('crash', () => { pageErrors.push('PAGE CRASH（渲染进程崩溃）'); console.log('  !! 页面渲染进程崩溃'); });
-  await page.goto('file:///' + path.join(ROOT, 'index.html').replace(/\\/g, '/') + `?debug=1&speed=8&auto=100000&seats=${SEATS}`);
+  await page.goto('file:///' + path.join(ROOT, 'index.html').replace(/\\/g, '/') + `?debug=1&speed=8&auto=100000&seats=${SEATS}&room=${ROOM}`);
   const readyBy = Date.now() + 90000;
   while (Date.now() < readyBy) {
     if (await page.evaluate(() => !!(window.PK && PK.game && PK.step))) break;

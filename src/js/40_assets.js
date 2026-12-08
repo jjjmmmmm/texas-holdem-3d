@@ -1,7 +1,7 @@
 'use strict';
 // 40_assets.js —— 内嵌 GLB 的解码 / 加载 / 实例化工具
 (function (PK) {
-  const FILE_NAMES = ['table', 'tavern', 'chip_25', 'chip_100', 'chip_500', 'chip_1000',
+  const FILE_NAMES = ['tavern', 'chip_25', 'chip_100', 'chip_500', 'chip_1000',
     'chipstack_5', 'chipstack_10', 'chipstack_25', 'chipstack_50',
     'button_dealer', 'button_sb', 'button_bb', 'card_back'];
   PK.ASSET_COUNT = FILE_NAMES.length;
@@ -81,7 +81,7 @@
    * data: { 文件名: base64 字符串 }；onProgress(fraction, name)。
    */
   PK.loadAssets = async function (THREE, GLTFLoader, data, onProgress) {
-    const loader = new GLTFLoader();
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     const raw = {};
     for (let i = 0; i < FILE_NAMES.length; i++) {
       const name = FILE_NAMES[i];
@@ -91,19 +91,19 @@
     }
     const assets = { raw };
 
-    // ---- 赌桌：毛毡面高度等尺寸直接取自 Blender 写入的 extras
-    const felt = findExtras(raw.table, 'felt_top_z');
-    if (!felt) throw new Error('赌桌 GLB 缺少 felt_top_z');
-    assets.table = raw.table.scene;
-    assets.feltTopY = felt.felt_top_z;
-    assets.feltRadius = felt.felt_radius;
-    assets.feltHalfLen = felt.felt_half_len;
-    assets.railWidth = felt.rail_width;
-
     assets.tavern = raw.tavern.scene;
-    const chair = assets.tavern.getObjectByName('HouseChair');
-    assets.chairItems = PK.collectMeshes(THREE, chair);
-    chair.removeFromParent();
+    assets.rooms = {};
+    for (const [id, prefix] of [['standard', 'Standard'], ['vip', 'Vip']]) {
+      const table = assets.tavern.getObjectByName(prefix + 'Table');
+      const settledSeats = assets.tavern.getObjectByName(prefix + 'Seats');
+      const chair = assets.tavern.getObjectByName(prefix + 'Chair');
+      if (!table || !settledSeats || !chair || table.userData.felt_top_z === undefined) throw new Error('缺少牌桌模型或尺寸 ' + id);
+      const { felt_top_z, felt_radius, felt_half_len, rail_width } = table.userData;
+      assets.rooms[id] = { table, settledSeats, origin: table.position.clone(), chairItems: PK.collectMeshes(THREE, chair),
+        feltTopY: felt_top_z, feltRadius: felt_radius, feltHalfLen: felt_half_len, railWidth: rail_width };
+      chair.removeFromParent();
+    }
+    Object.assign(assets, assets.rooms.standard);
 
     // ---- 筹码：每种面值一个几何 + 一个材质（顶点色）
     assets.chips = {};

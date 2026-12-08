@@ -36,7 +36,7 @@
     const stage = {
       renderer, scene, camera, controls,
       aspect: 1, portrait: false, width: 1, height: 1,
-      fly: null, overhead: false, location: 'table',
+      fly: null, overhead: false, location: 'table', lobbyViews: {}, cameraRoom: 'standard',
     };
 
     // 环境反射（程序生成的房间环境，不含任何外部资源）
@@ -45,8 +45,17 @@
     scene.environmentIntensity = 0.27;
     pmrem.dispose();
 
-    const roomMin = new THREE.Vector3(-4.79, 0.46, -3.69);
-    const roomMax = new THREE.Vector3(5.20, 3.08, 3.98);
+    const roomMin = new THREE.Vector3();
+    const roomMax = new THREE.Vector3();
+    stage.setCameraRoom = (name, shift = new THREE.Vector3()) => {
+      const vip = name === 'vip';
+      stage.cameraRoom = name;
+      const atTable = stage.location === 'table';
+      roomMin.set(-3.12, .48, atTable && !vip ? -2.99 : -7.71).add(shift);
+      roomMax.set(vip ? 2.42 : 8.52, 3.22, vip ? -3.36 : 3.15).add(shift);
+      controls.maxDistance = atTable ? 4.9 : 10.5;
+    };
+    stage.setCameraRoom('standard');
     const offset = new THREE.Vector3();
     stage.keepCameraInside = () => {
       offset.subVectors(camera.position, controls.target);
@@ -56,13 +65,12 @@
         if (camera.position[key] > roomMax[key]) scale = Math.min(scale, (roomMax[key] - controls.target[key]) / offset[key]);
       }
       if (scale < 1) {
-        camera.position.copy(controls.target).addScaledVector(offset, scale);
+        camera.position.copy(controls.target).addScaledVector(offset, Math.max(0, scale)).clamp(roomMin, roomMax);
         camera.lookAt(controls.target);
       }
     };
     stage.updateProjection = () => {
-      const lobbyFov = { entry: 65, guests: 53, service: 54, bar: 42 };
-      camera.fov = stage.overhead ? 54 : stage.portrait ? 46 : lobbyFov[stage.location] || 38;
+      camera.fov = stage.overhead ? 54 : stage.portrait ? 46 : stage.lobbyViews[stage.location]?.fov || (stage.cameraRoom === 'vip' ? 44 : 38);
       camera.updateProjectionMatrix();
     };
 
@@ -73,13 +81,11 @@
 
     /** 默认机位：横向时玩家在长边、桌子横放；竖屏时玩家在短边、桌子长轴顺着视线。 */
     stage.defaultView = () => {
-      if (stage.location === 'bar') {
-        return { azimuth: -1.25, polar: 1.28, distance: stage.portrait ? 2.92 : 2.64,
-          target: new THREE.Vector3(3.42, 1.24, -0.15) };
+      const lobby = stage.lobbyViews[stage.location];
+      if (lobby) return { ...lobby, target: lobby.target.clone() };
+      if (stage.cameraRoom === 'vip' && !stage.portrait) {
+        return { azimuth: 0, polar: .89, distance: 2.96, target: new THREE.Vector3(0, .96, 0) };
       }
-      if (stage.location === 'entry') return { azimuth: .06, polar: 1.25, distance: 4.10, target: new THREE.Vector3(.10, 1.04, -.48) };
-      if (stage.location === 'guests') return { azimuth: 1.41, polar: 1.28, distance: 3.71, target: new THREE.Vector3(-3.58, 1.05, .14) };
-      if (stage.location === 'service') return { azimuth: .21, polar: 1.22, distance: 3.46, target: new THREE.Vector3(4.03, .93, -.36) };
       const vfov = stage.portrait ? 46 : 38;
       const hHalf = Math.tan(vfov / 2 * deg) * stage.aspect;
       const need = stage.portrait ? 0.93 : 1.52;
@@ -202,14 +208,6 @@
     const led = new THREE.PointLight(0xffb46a, 0.55, 3.2, 2);
     led.position.set(0, 1.15, 0);
     scene.add(led);
-    for (const [x, y, z, intensity] of [
-      [-4.22, 1.18, .32, 4.4], [-3.66, 2.33, -1.54, 11], [-3.66, 2.33, 2.06, 10],
-      [-.25, 1.18, 3.87, 3], [3.55, 2.38, -.16, 13], [4.64, 1.95, .58, 5.8],
-    ]) {
-      const lamp = new THREE.PointLight(0xffbf7e, intensity, 4, 2);
-      lamp.position.set(x, y, z);
-      scene.add(lamp);
-    }
     return {
       group, key, fill, rim, hemi, led,
       setAzimuth(rad) { group.rotation.y = rad; },
@@ -219,51 +217,61 @@
   /** 酒馆、牌桌、按桌型摆放的椅子与玩家的桌边物件。 */
   PK.buildEnvironment = function (stage, assets) {
     const scene = stage.scene;
-    const table = assets.table;
-    table.traverse((o) => {
-      if (!o.isMesh) return;
-      o.castShadow = true;
-      o.receiveShadow = true;
-      const m = o.material;
-      if (m && m.name === 'LedGlow') {
-        // 毛毡上的柔光带：灯光洒在毛毡上的暖色渐变已经烘焙进毛毡贴图，
-        // 这块附加的半透明网格在网页渲染下会变成一条刺眼的实心亮带，所以不显示。
-        // 真正发光的灯带是下面的 LedStrip（自发光材质），.blend 工程里两者都保留。
-        o.visible = false;
-        o.castShadow = false;
-        o.receiveShadow = false;
-      } else if (m && m.name === 'Felt') {
-        m.color.setHex(0xb39884);
-      } else if (m && m.name === 'LedStrip') {
-        // 自发光灯带：压低强度、偏琥珀色，避免在 ACES 色调映射下过曝成白色
-        m.emissive.set(0xffa64d);
-        m.emissiveIntensity = 0.34;
-        m.needsUpdate = true;
-      }
-    });
-    scene.add(table);
-
     const root = assets.tavern;
-    const backdrop = root.getObjectByName('Backdrop');
-    let woodMap = null;
     const bar = root.getObjectByName('FrontBar');
-    let barGlass;
-    let crystalMaterial;
-    let displayMaterial;
-    for (const part of [backdrop, bar]) part.traverse((obj) => {
-      if (!obj.isMesh) return;
-      obj.receiveShadow = true;
-      if (obj.material.name === 'Tavern walnut') woodMap = obj.material.map;
-      if (obj.material.name === 'Night through the window') obj.material.emissive.setRGB(0.68, 0.78, 0.92);
-      if (obj.material.name === 'Clear thick crystal') {
-        barGlass = obj;
-        crystalMaterial = obj.material;
-        displayMaterial = new THREE.MeshPhysicalMaterial({ color: 0xd2e2dd, opacity: .23, transparent: true,
-          depthWrite: false, roughness: .13, clearcoat: .62, side: THREE.DoubleSide });
-        obj.material = displayMaterial;
+    const door = root.getObjectByName('VipDoor');
+    scene.add(root);
+    root.updateMatrixWorld(true);
+    const publicNames = ['EntryDecor', 'FrontBar', 'BarDecor', 'LoungeDecor', 'PublicDecor', 'StandardDecor', 'StandardTable'];
+    const vipNames = ['VipDecor', 'VipTable'];
+    const staticNames = [...publicNames, ...vipNames, 'Backdrop', 'VipDoor'];
+    const shade = new Map();
+    for (const name of staticNames) {
+      root.getObjectByName(name).traverse((object) => {
+        if (!object.isMesh || !(object.material.transmission > 0)) return;
+        const material = object.material;
+        if (!shade.has(material)) {
+          const glass = material.clone();
+          glass.transmission = 0;
+          shade.set(material, glass);
+        }
+        object.material = shade.get(material);
+      });
+    }
+    let woodMap;
+    root.traverse((object) => {
+      if (object.isMesh) {
+        object.receiveShadow = true;
+        if (object.material.name === 'Smoked walnut veneer') woodMap = object.material.map;
+      }
+      if (object.isPerspectiveCamera && object.name.startsWith('View_')) {
+        const distance = object.userData.orbitDistance;
+        const aim = object.getWorldDirection(new THREE.Vector3()).multiplyScalar(distance);
+        const angles = new THREE.Spherical().setFromVector3(aim.clone().negate());
+        stage.lobbyViews[object.name.slice(5)] = {
+          target: object.getWorldPosition(new THREE.Vector3()).add(aim), distance,
+          azimuth: angles.theta, polar: angles.phi, fov: object.fov,
+        };
       }
     });
-    scene.add(root);
+    for (const room of Object.values(assets.rooms)) {
+      for (const solid of [room.table, room.settledSeats]) solid.traverse((obj) => { if (obj.isMesh) obj.castShadow = true; });
+    }
+    const peripheral = ['EntryDecor', 'LoungeDecor', 'BarDecor', 'FrontBar'].map((name) => {
+      const node = root.getObjectByName(name);
+      return { node, bounds: new THREE.Box3().setFromObject(node) };
+    });
+    const frustum = new THREE.Frustum();
+    const clipMatrix = new THREE.Matrix4();
+    for (const [x, y, z, power] of [
+      [5.29, 2.47, -5.84, 16], [5.20, 1.87, -7.51, 9.2], [7.97, 1.65, -3.0, 6],
+      [5.22, 1.72, -2.92, 5.4], [5.52, 1.75, 2.62, 5.7],
+      [-.43, 2.69, -5.59, 15], [-.40, 1.93, -7.36, 8.7], [1.93, 2.59, -2.04, 7],
+    ]) {
+      const lamp = new THREE.PointLight(0xffc088, power, 4.6, 2);
+      lamp.position.set(x, y, z);
+      root.add(lamp);
+    }
 
     const desk = new THREE.Group();
     const cup = new THREE.Group();
@@ -313,7 +321,8 @@
     let chairs = [];
     let currentLayout;
     let byBar = false;
-    let onTable = true;
+    let onTable = false;
+    let activeRoom = 'standard';
     let petAction = 0;
     let time = 0;
 
@@ -321,14 +330,15 @@
       const right = layout.right();
       const near = layout.far().map((v) => -v);
       const side = layout.portrait ? 0.76 : -1.66;
-      if (byBar) stand.position.set(3.36, 0, 1.60);
+      if (!onTable || byBar) stand.position.set(4.68 + root.position.x, 0, -4.32 + root.position.z);
+      else if (activeRoom === 'vip' && !layout.portrait) stand.position.set(2.09, 0, .60);
       else stand.position.set(right[0] * side + near[0] * 1.17, 0, -(right[1] * side + near[1] * 1.17));
       stand.rotation.y = layout.portrait ? 0.94 : -0.70;
     }
 
     function placeDrink(layout) {
       if (!onTable) {
-        desk.position.set(2.92, 1.056, .24);
+        desk.position.set(5.04, 1.122, -5.56);
         desk.rotation.y = -0.28;
         return;
       }
@@ -343,10 +353,26 @@
 
     const env = {
       bar,
-      setTableActive(active) {
+      setTableActive(active, room = 'standard') {
+        activeRoom = room;
         onTable = active;
-        if (barGlass) barGlass.material = active ? displayMaterial : crystalMaterial;
-        placeDrink(currentLayout);
+        const data = assets.rooms[room];
+        Object.assign(assets, data);
+        const target = data.origin.clone().negate();
+        const shift = target.clone().sub(root.position);
+        root.position.copy(target);
+        stage.camera.position.add(shift);
+        stage.controls.target.add(shift);
+        stage.setCameraRoom(active ? room : stage.location, root.position);
+        door.rotation.y = active ? Math.PI / 2 : 0;
+        for (const name of publicNames) root.getObjectByName(name).visible = !onTable || room === 'standard';
+        for (const name of vipNames) root.getObjectByName(name).visible = !onTable || room === 'vip';
+        for (const section of Object.values(assets.rooms)) section.settledSeats.visible = !onTable;
+        for (const mesh of chairs) mesh.visible = onTable;
+        if (currentLayout) {
+          placeDrink(currentLayout);
+          placeStand(currentLayout);
+        }
       },
       relayout(layout) {
         currentLayout = layout;
@@ -359,6 +385,7 @@
           for (const item of assets.chairItems) items.push({ ...item, matrix: matrix.clone().multiply(item.matrix) });
         }
         chairs = PK.instantiate(THREE, items, scene);
+        for (const mesh of chairs) mesh.visible = onTable;
         placeDrink(layout);
         placeStand(layout);
       },
@@ -377,6 +404,12 @@
       movePet() { byBar = !byBar; placeStand(currentLayout); petAction = 1.7; },
       update(dt) {
         time += dt;
+        if (onTable && activeRoom === 'standard') {
+          // A tighter room-sized box avoids drawing furnishings outside the main table's view.
+          stage.camera.updateMatrixWorld();
+          frustum.setFromProjectionMatrix(clipMatrix.multiplyMatrices(stage.camera.projectionMatrix, stage.camera.matrixWorldInverse));
+          for (const { node, bounds } of peripheral) node.visible = frustum.intersectsBox(bounds);
+        }
         if (petAction > 0) petAction = Math.max(0, petAction - dt);
         petLight.intensity = 0.34 + 0.5 * Math.min(petAction, 1);
         if (selected === 'coffee' && document.body.dataset.motion !== 'off') {
