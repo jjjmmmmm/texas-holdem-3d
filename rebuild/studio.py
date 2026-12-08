@@ -138,7 +138,10 @@ def lathe(name, at, profile, mat, group, *, steps=48, scale=(1, 1, 1)):
             u, v = (i % steps) / steps, verts[i][2]
             if u == 0 and any(k % steps == steps - 1 for k in face.vertices):
                 u = 1
-            uvs.data[index].uv = (u, v / .48)
+            if abs(face.normal.z) > .57:
+                uvs.data[index].uv = (verts[i][0]*scale[0]/.54 + .5, verts[i][1]*scale[1]/.54 + .5)
+            else:
+                uvs.data[index].uv = (u, v / .48)
     return obj
 
 

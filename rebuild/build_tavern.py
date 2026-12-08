@@ -198,15 +198,17 @@ def setup_views(g):
     cams = {name: camera(name, at, aim, lens, g["camera"], name == "plan") for name, (at, aim, lens) in cfg.items()}
     for name, at, aim, color, power, size in [
         ("Street bounce", (2.34,-4.22,2.83), (2.65,1.65,.34), (.55,.69,1), 240, 4.7),
-        ("Ceiling key / ordinary", (.20,-.13,3.28), (0,0,.2), (1,.83,.62), 450, 2.75),
+        ("Ceiling key / ordinary", (.20,-.13,3.28), (0,0,.2), (1,.83,.62), 315, 2.75),
         ("Reception warm accent", (5.8,-2.26,2.8), (5.8,-2.65,.6), (1,.68,.42), 145, 1.3),
-        ("Public circulation ceiling wash", (2.91,2.35,3.25), (2.91,2.4,.1), (1,.78,.53), 330, 3.05),
-        ("VIP key", (-.48,5.65,3.10), (-.42,5.60,.4), (1,.75,.49), 325, 2.3),
-        ("Bar ceiling wash", (5.68,6.35,3.18), (5.63,6.9,.66), (1,.70,.39), 580, 3.7),
+        ("Public circulation ceiling wash", (2.91,2.35,3.25), (2.91,2.4,.1), (1,.78,.53), 245, 3.05),
+        ("VIP key", (-.48,5.65,3.10), (-.42,5.60,.4), (1,.75,.49), 245, 2.3),
+        ("Bar ceiling wash", (5.68,6.35,3.18), (5.63,6.9,.66), (1,.70,.39), 270, 3.7),
         ("Side window return", (8.21,1.39,2.54), (5.30,1.34,.4), (.68,.79,1), 155, 2.4),
-        ("Lounge lamp ceiling return", (6.65,1.43,2.90), (7.65,1.6,.65), (1,.67,.41), 300, 2.40),
+        ("Lounge lamp ceiling return", (6.65,1.43,2.90), (7.65,1.6,.65), (1,.67,.41), 183, 2.40),
     ]:
-        illuminate(name, at, aim, color, power, size, g["light"])
+        lamp = illuminate(name, at, aim, color, power, size, g["light"])
+        if name in {"Side window return", "Street bounce"}:
+            lamp.visible_glossy = False
     return cams
 
 
