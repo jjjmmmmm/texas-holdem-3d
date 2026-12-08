@@ -185,6 +185,7 @@ def block_out(g):
 def setup_views(g):
     cfg = {
         "entry": ((3.82, -2.88, 1.65), (1.74, 3.64, 1.25), 23),
+        "facade": ((5.93, -5.20, 1.63), (3.84, -3.36, 1.90), 22),
         "overview": ((7.97, -2.80, 2.33), (1.36, 3.58, 1.18), 22),
         "plan": ((2.70, 2.275, 12), (2.70, 2.275, 0), 16.5),
         "standard": ((.12, -2.22, 1.50), (.04, .17, .90), 25),
@@ -207,8 +208,9 @@ def setup_views(g):
         ("Lounge lamp ceiling return", (6.65,1.43,2.90), (7.65,1.6,.65), (1,.67,.41), 183, 2.40),
     ]:
         lamp = illuminate(name, at, aim, color, power, size, g["light"])
-        if name in {"Side window return", "Street bounce"}:
-            lamp.visible_glossy = False
+        lamp.visible_camera = False
+        lamp.visible_transmission = False
+        lamp.visible_glossy = False
     return cams
 
 
@@ -260,6 +262,9 @@ def main():
     scene.view_settings.exposure = .25
     g, m = groups(), palette()
     texture(m["darkLeather"], ROOT / "library" / "brown_leather-nor_gl.jpg", "Normal", strength=.31)
+    glazing = m["window"].node_tree.nodes.get("Principled BSDF")
+    glazing.inputs["Specular IOR Level"].default_value = .08
+    glazing.inputs["Roughness"].default_value = .23
     build_architecture(g, m)
     cams = setup_views(g)
     if args.stage == 1:

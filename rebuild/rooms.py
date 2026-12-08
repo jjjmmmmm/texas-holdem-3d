@@ -1,12 +1,11 @@
 """Reception, lounge, private room and the props that make the space feel used."""
 import math
 import bpy
-from mathutils import Matrix
 
 import layout as plan
 from bar import borrowed_glasses, pendant, spirit
 from furniture import FELT_HEIGHT, empty, place_model
-from studio import LIBRARY, OLD_TEXTURES, ROOT, assign, box, collection, illuminate, lathe, material, pipe, rect, text, texture
+from studio import LIBRARY, OLD_TEXTURES, box, collection, illuminate, lathe, material, mesh, pipe, rect, text, texture
 
 
 def rug(name, bounds, m, group):
@@ -44,6 +43,32 @@ def coffee_table_round(x,y,group,m):
 
 def coaster(x,y,z,group,m):
     lathe("Stamped leather coaster", (x,y,z),[(.049,0),(.051,.003),(.049,.008)],m["darkLeather"],group,steps=32)
+
+
+def gathered_velvet(center, mat, group):
+    nu, nv = 44, 24
+    vertices = []
+    for row in range(nv+1):
+        v=row/nv
+        gather=math.exp(-((v-.30)/.19)**2)
+        for col in range(nu+1):
+            u=col/nu-.5
+            fold=math.cos(u*math.tau*5+.39*math.sin(v*math.pi))
+            vertices.append((8.55 + fold*(.031-.013*gather), center + u*(.47-.20*gather),
+                             .37 + v*2.57 + .010*fold*(1-v)))
+    faces=[(row*(nu+1)+col,row*(nu+1)+col+1,(row+1)*(nu+1)+col+1,(row+1)*(nu+1)+col)
+           for row in range(nv) for col in range(nu)]
+    cloth=mesh("Tailored heavy velvet curtain",vertices,faces,mat,group)
+    uv=cloth.data.uv_layers.new()
+    for face in cloth.data.polygons:
+        face.use_smooth=True
+        for loop in face.loop_indices:
+            i=cloth.data.loops[loop].vertex_index
+            uv.data[loop].uv=(i%(nu+1)/nu,i//(nu+1)/nv)
+    cloth.modifiers.new("Lined curtain thickness","SOLIDIFY").thickness=.006
+    pipe("Brass curtain retainer",[(8.55,center-.135,1.141),(8.488,center-.06,1.128),
+        (8.479,center+.065,1.127),(8.55,center+.135,1.141)],.010,
+        bpy.data.materials["Brushed aged brass"],group)
 
 
 def reception(g,m):
@@ -99,12 +124,8 @@ def social_room(g,m):
     for uv in plate.data.uv_layers.active.data:
         uv.uv[0]=(uv.uv[0]+2.305)/6.85
         uv.uv[1]=(uv.uv[1]-.04)/3.10
-    for y in [.04,1.96]:
-        for i in range(8):
-            yc=y+.055*i
-            depth=.035*math.cos(i*math.tau/5)
-            box("Heavy folded side drape",(8.555+depth,yc,1.67),(.050,.072,2.53),m["curtain"],group,.020)
-        pipe("Curtain retainer",[(8.51,y-.018,1.14),(8.47,y+.20,1.13),(8.51,y+.43,1.14)],.011,m["brass"],group)
+    for y in [.24,2.17]:
+        gathered_velvet(y,m["curtain"],group)
 
 
 def private_room(g,m):
@@ -136,8 +157,16 @@ def private_room(g,m):
     box("Small private liquor fridge",(.64,7.366,.465),(.55,.092,.687),m["metal"],group,.017)
     box("Private fridge glass insert",(.64,7.314,.465),(.47,.021,.574),m["frosted"],group,.017)
     pipe("Private fridge pull",[(.81,7.297,.443),(.81,7.279,.577)],.012,m["brass"],group)
-    for x in [-2.63,1.82]:
-        picture("Private club wall print",x,7.717,1.76,.64,.87,m,group)
+    picture("Private club programme",-2.63,7.717,1.77,.64,.87,m,group)
+    box("Framed poker medallion display", (1.82,7.716,1.77),(.64,.067,.80),m["metal"],group,.020)
+    for i,(x,z) in enumerate([(1.67,1.86),(1.95,1.86),(1.81,1.63)]):
+        medal=lathe("Private club commemorative medallion",(x,7.659,z),
+            [(.061,0),(.070,.009),(.071,.018),(.067,.027)],m["brass"],group)
+        medal.rotation_euler.x=math.pi/2
+        text("Medallion numeral",str(i+1),(x,7.629,z),.045,m["ink"],group,rotation=(math.pi/2,0,0))
+    for x,radius,z in [(-.22,.069,2.328),(.47,.063,2.328)]:
+        lathe("Private top shelf decanter or award",(x,7.612,z),[(.84*radius,0),(radius,.028),(radius,.113),
+              (.61*radius,.163),(.37*radius,.190),(.38*radius,.223),(.51*radius,.232)],m["brass" if x>.0 else "bourbon"],group)
     for y in [3.47,7.56]:
         box("VIP indirect luminous cove",(-.346,y,3.318),(5.31,.028,.014),m["amber"],group,.004)
     for x in [-2.94,2.24]:
@@ -148,8 +177,8 @@ def private_room(g,m):
     screen=material("Quiet amber scoreboard",(.08,.09,.073),.39,emission=.39)
     box("Private scoreboard face", (2.437,6.72,2.30),(.019,.59,.30),screen,group,.011)
     text("Private room placard","PRIVATE ROOM", (1.86,3.068,2.45),.103,m["brass"],group,rotation=(math.pi/2,0,0))
-    box("VIP waiting bench bolster",(-2.01,3.409,.491),(1.48,.371,.117),m["leather"],group,.033)
-    box("VIP waiting bench base",(-2.01,3.409,.255),(1.40,.32,.39),m["walnut"],group,.035)
+    box("VIP waiting bench bolster",(-2.01,3.492,.491),(1.48,.371,.117),m["leather"],group,.033)
+    box("VIP waiting bench base",(-2.01,3.492,.255),(1.40,.32,.39),m["walnut"],group,.035)
 
 
 def standard_accents(g,m):
@@ -157,8 +186,11 @@ def standard_accents(g,m):
     rug("Plain weave ordinary table rug",(-2.19,-1.52,2.22,1.52),m,group)
     for x in [-.79,.79]:
         pendant("Ordinary table brass-shaded light",x,.02,2.43,m,group,lt,26)
-    for i,x in enumerate([-2.42,-1.51]):
-        picture("Poker rules and programme "+str(i+1),x,3.08,1.83,.63,.89,m,group)
+    picture("Poker programme",-2.40,3.08,1.83,.63,.89,m,group)
+    box("Lettered rules frame",(-1.53,3.082,1.83),(.59,.063,.83),m["metal"],group,.023)
+    text("Rules card headline","HOUSE RULES",(-1.53,3.047,2.091),.054,m["cream"],group,rotation=(math.pi/2,0,0))
+    for i,line in enumerate(["TEXAS HOLD'EM","TWO HOLE CARDS","FIVE COMMON CARDS","BEST FIVE PLAY"]):
+        text("Rules card line",line,(-1.53,3.045,1.953-i*.090),.032,m["cream"],group,rotation=(math.pi/2,0,0))
     box("House blind clock backplate",(-.17,3.065,2.21),(1.02,.062,.45),m["metal"],group,.022)
     text("Board room title","01    HOLD'EM",(-.17,3.026,2.26),.101,m["amber"],group,rotation=(math.pi/2,0,0))
     text("Board table notice","STANDARD PLAY",(-.17,3.026,2.14),.038,m["cream"],group,rotation=(math.pi/2,0,0))

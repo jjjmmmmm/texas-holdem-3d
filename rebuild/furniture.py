@@ -75,6 +75,7 @@ def make_poker_table(kind, coords, group, m):
     length, width, trim = TABLES[kind]
     root = empty("VipTable" if deluxe else "StandardTable", group, (*coords, 0))
     felt = material("VIP bottle-green worsted" if deluxe else "Bottle-green worsted", (.02,.11,.075), .84)
+    felt.node_tree.nodes.get("Principled BSDF").inputs["Specular IOR Level"].default_value = .11
     texture(felt, LIBRARY / ("vip-baize-cloth.jpg" if deluxe else "baize-cloth.jpg"), "Base Color")
     texture(felt, OLD_TEXTURES / "poly_wool_herringbone_nor_gl.jpg", "Normal", strength=.25)
     gold = material("Muted old-gold cloth printing", (.48,.36,.17) if deluxe else (.42,.43,.31), .91)
