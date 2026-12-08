@@ -78,7 +78,7 @@ def build_architecture(g, m):
             cursor = right
         section(name + " skirting", axis, pos + inside * .105, cursor, end, .007, .124, "walnut", .035)
 
-    rect("Structural slab", plan.ROOM, -.13, .26, m["plaster"], structure)
+    rect("Structural slab", plan.ROOM, -.151, .222, m["plaster"], structure)
     # The two finished surfaces meet at one transition. Neither extends under the other.
     tile = (split_x + .10, 4.42, east, north)
     for i, bounds in enumerate([(west, south, east, tile[1]), (west, tile[1], tile[0], north)]):
@@ -140,7 +140,7 @@ def palette():
         "floor": pbr("Oil-finished plank floor", "wood_floor", old=True, normal=.46),
         "tile": pbr("Slip-resistant brown terrazzo", "terrazzo_tiles"),
         "leather": pbr("Chestnut pull-up leather", "brown_leather", normal=.35),
-        "darkLeather": material("Charcoal leather", (.025, .016, .012), .45),
+        "darkLeather": material("Charcoal leather", (.025, .016, .012), .52),
         "metal": material("Graphite powder coat", (.034, .029, .022), .40, .62),
         "brass": material("Brushed aged brass", (.44, .235, .070), .33, .77),
         "steel": material("Satin stainless steel", (.48, .50, .50), .26, .93),
@@ -257,6 +257,7 @@ def main():
     scene.view_settings.look = "AgX - Medium High Contrast"
     scene.view_settings.exposure = .25
     g, m = groups(), palette()
+    texture(m["darkLeather"], ROOT / "library" / "brown_leather-nor_gl.jpg", "Normal", strength=.31)
     build_architecture(g, m)
     cams = setup_views(g)
     if args.stage == 1:
