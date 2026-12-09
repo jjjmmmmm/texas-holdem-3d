@@ -39,6 +39,28 @@ for i, (brand, bg) in enumerate(zip(brands, backgrounds)):
     pen.text((x+128, y+202), "SMALL BATCH  /  750 ML", fill=ink, font=mark_font, anchor="mm")
 labels.save(library / "bar-labels.jpg", quality=91, optimize=True)
 
+card_width, card_height = 192, 270
+cards = Image.new("RGB", (5*card_width, card_height), "#f6efdd")
+rank_font = ImageFont.truetype("C:/Windows/Fonts/georgiab.ttf", 37)
+suit_font = ImageFont.truetype("C:/Windows/Fonts/seguisym.ttf", 71)
+small_suit = ImageFont.truetype("C:/Windows/Fonts/seguisym.ttf", 26)
+for i, (rank, suit) in enumerate(zip(["A","K","Q","J","10"], "♠♥♦♣♠")):
+    face = Image.new("RGB", (card_width, card_height), "#f6efdd")
+    pen = ImageDraw.Draw(face)
+    ink = "#9d222b" if suit in "♥♦" else "#292321"
+    pen.rounded_rectangle((12,12,179,257), radius=11, outline="#c8b797", width=2)
+    pen.ellipse((51,75,141,195), outline="#c3a366", width=2)
+    pen.text((96,134),suit,fill=ink,font=suit_font,anchor="mm")
+    corner = Image.new("RGBA",(42,70))
+    marks = ImageDraw.Draw(corner)
+    marks.text((21,21),rank,fill=ink,font=rank_font,anchor="mm")
+    marks.text((21,54),suit,fill=ink,font=small_suit,anchor="mm")
+    face.paste(corner, (12,13), corner)
+    inverse = corner.rotate(180)
+    face.paste(inverse, (138,187), inverse)
+    cards.paste(face,(i*card_width,0))
+cards.save(library / "showroom-cards.jpg", quality=95, optimize=True)
+
 poster = Image.new("RGB", (620, 900), "#432a1d")
 pen = ImageDraw.Draw(poster)
 poster_title = ImageFont.truetype("C:/Windows/Fonts/georgiab.ttf", 70)

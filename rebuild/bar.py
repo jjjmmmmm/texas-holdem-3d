@@ -5,7 +5,7 @@ import bpy
 
 import layout as plan
 from furniture import boolean_hole, empty, parent_new
-from studio import LIBRARY, ROOT, assign, box, illuminate, lathe, material, mesh, pipe, rect, text, texture
+from studio import LIBRARY, ROOT, assign, box, collection, illuminate, lathe, material, mesh, pipe, rect, text, texture
 
 
 def borrowed_glasses(placements, group):
@@ -38,9 +38,10 @@ def package_colors(m):
         "clearglass": material("Bar crystal IOR 1.45", (.77,.86,.86), .095, transmission=.97, alpha=.28),
         "whiskey": material("Honey whisky", (.40,.133,.022), .10, transmission=.72, alpha=.91),
         "vermouth": material("Oxblood vermouth", (.16,.014,.017), .13, transmission=.60, alpha=.91),
-        "gin": material("Cypress green bottle", (.050,.15,.074), .10, transmission=.69, alpha=.79),
+        "greenGlass": material("Cypress green bottle", (.125,.31,.17), .10, transmission=.91, alpha=.38),
+        "gin": material("Herbal gold spirit", (.32,.29,.084), .11, transmission=.65, alpha=.88),
         "bourbon": material("Burnt caramel spirit", (.27,.066,.013), .112, transmission=.67, alpha=.92),
-        "clear": material("Cloudless clear glass", (.48,.58,.56), .083, transmission=.90, alpha=.34),
+        "clear": material("Cloudless clear glass", (.88,.94,.93), .062, transmission=.96, alpha=.34),
         "ink": material("Charcoal label ink", (.032,.016,.012), .84),
         "cream": material("Worn rag paper", (.66,.50,.32), .91),
         "blackLabel": material("Dark bottle label stock", (.050,.057,.048), .78),
@@ -59,7 +60,7 @@ def spirit(name, shape, at, radius, height, tone, m, group, index):
     profile = [(.86,0),(1,.03),(1,shoulder),(.96,shoulder+.065),(neck+.15,shoulder+.155),
                (neck,.94),(neck*1.18,.965),(neck*1.18,.998)]
     outer = [(radius*a,height*b) for a,b in profile]
-    tint = tone if tone == "gin" else "clear"
+    tint = "greenGlass" if tone == "gin" else "clear"
     inner = [(a-.0026,b) for a,b in reversed(outer[1:])]
     lathe(name+" glass walls", at, outer + inner + [(radius*.80,.005)], m[tint],group,steps=sides)
     fill = min(shoulder-.016, (.43,.56,.67,.51,.61)[index%5]) * height
@@ -72,14 +73,14 @@ def spirit(name, shape, at, radius, height, tone, m, group, index):
                                     (radius*neck*1.03,height*1.038)], m[cap], group,steps=36)
     h = height * (.20 + .038*(index%3))
     base = z + h * (.60 if shape == 4 else .88)
-    angles = [(-.74+1.48*i/14) for i in range(15)]
-    vertices = [(x+(radius+.001)*math.sin(a),y-(radius+.001)*math.cos(a),base+d) for d in [0,h] for a in angles]
-    paper = mesh(name+" curved paper label",vertices,[(i,i+1,i+16,i+15) for i in range(14)],m["bottleLabel"],group)
+    angles = [(-.74+1.48*i/20) for i in range(21)]
+    vertices = [(x+(radius+.0016)*math.sin(a),y-(radius+.0016)*math.cos(a),base+d) for d in [0,h] for a in angles]
+    paper = mesh(name+" curved paper label",vertices,[(i,i+1,i+22,i+21) for i in range(20)],m["bottleLabel"],group)
     uv = paper.data.uv_layers.new()
     slot = (index+shape)%8
     for loop in paper.data.loops:
-        col,row = loop.vertex_index%15,loop.vertex_index//15
-        uv.data[loop.index].uv = ((slot%4 + .03 + .94*col/14)/4,(1-slot//4 + .03 + .94*row)/2)
+        col,row = loop.vertex_index%21,loop.vertex_index//21
+        uv.data[loop.index].uv = ((slot%4 + .04 + .92*col/20)/4,(1-slot//4 + .04 + .92*row)/2)
 
 
 def stool_template(group,m):
@@ -190,19 +191,23 @@ def cold_storage(group,m):
 def finish_bar(g,m):
     package_colors(m)
     group, light = g["bar"],g["light"]
+    bottles = collection("Bar bottle display glass", group)
+    mirror = material("Smoked bronze mirror", (.56,.43,.33), .088, .94)
+    for x in [4.22, 5.45, 6.68]:
+        box("Inset bronze mirror panel", (x, 7.766, 1.966), (1.18, .025, 1.34), mirror, group, .003)
     randomizer = random.Random(1776)
     names = ["MALT","RYE","IRIS","NO. 7","CITRUS","ASH","VERMUT","DRY","OAK","BLUE","AMARO","PORT"]
     tones = ["whiskey","bourbon","gin","clear","whiskey","vermouth","gin","clear"]
     for level,z in enumerate([1.407,1.827,2.257]):
         for i in range(26):
-            if (i+level*2)%13==10:
+            if (i+level*2)%13==10 or (level==2 and i>=23):
                 continue
             x = 3.24 + i*.159 + randomizer.uniform(-.014,.014)
             y = 7.627+randomizer.uniform(-.023,.024)
             shape = (i+level*3)%6
             r = randomizer.uniform(.041,.058)
             h = randomizer.uniform(.204,.334)
-            spirit(names[(i+2*level)%len(names)],shape,(x,y,z),r,h,tones[(i+level)%len(tones)],m,group,i)
+            spirit(names[(i+2*level)%len(names)],shape,(x,y,z),r,h,tones[(i+level)%len(tones)],m,bottles,i)
         source = illuminate("Continuous gold shelf bounce", (5.37,7.72,z+.32),(5.4,7.55,z+.13), (1,.61,.26), 28,4.23,light,shape="RECTANGLE")
         source.data.size_y=.145
         source.visible_glossy=False
@@ -212,6 +217,18 @@ def finish_bar(g,m):
     espresso(group,m)
     taps(group,m)
     cold_storage(group,m)
+    for y in [7.445, 7.558]:
+        box("Stemware rack routed walnut rail", (7.16,y,2.590),(.65,.022,.038),m["walnut"],group,.006)
+    for x in [6.98, 7.12, 7.26, 7.40]:
+        lathe("Stemware hung by its foot", (x,7.50,0),[
+            (.048,2.363),(.057,2.394),(.052,2.438),(.012,2.475),(.005,2.483),
+            (.005,2.587),(.039,2.592),(.039,2.602),(.008,2.605)],m["clearglass"],group,steps=40)
+    lathe("Cold brass ice bucket", (6.32,7.55,0),[
+        (.065,.994),(.071,1.006),(.092,1.145),(.097,1.153),(.094,1.161),
+        (.087,1.154),(.065,1.016)],m["steel"],group)
+    for x in [6.29,6.33,6.36]:
+        piece=box("Wet clear ice in service bucket",(x,7.55,1.125),(.035,.034,.041),m["clearglass"],group,.007)
+        piece.rotation_euler.z=(x-6.22)*8
     bar_seats(g,m)
     front = bpy.data.objects["FrontBar"]
     old = set(group.objects)
@@ -223,6 +240,10 @@ def finish_bar(g,m):
     text("Counter menu title", "BAR LIST", (6.79,5.595,1.284),.032,m["cream"],group,rotation=(math.pi/2,0,0))
     text("Counter menu index", "DRINKS   /   COFFEE", (6.79,5.595,1.249),.011,m["cream"],group,rotation=(math.pi/2,0,0))
     borrowed_glasses([("Whisky",(4.46,5.59,1.126)),("Wine",(7.15,5.51,1.126))],group)
+    box("Walnut napkin case",(6.23,5.60,1.166),(.164,.155,.080),m["walnut"],group,.012)
+    for i in range(4):
+        napkin=box("Neatly folded cocktail napkin",(6.23,5.56,1.207+i*.0016),(.103,.079,.002),m["cream"],group,.001)
+        napkin.rotation_euler.z=.015*i
     for x,y in [(4.46,5.59),(7.15,5.51)]:
         lathe("Softened leather coaster", (x,y,0), [(.056,1.124),(.054,1.133)],m["darkLeather"],group,steps=36)
     parent_new(group,old,front)

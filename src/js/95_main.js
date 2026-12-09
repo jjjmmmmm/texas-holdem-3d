@@ -60,6 +60,8 @@
       this.view.cards.resetDeck();
       this.view.reduceMotion = options.motion === 'off';
       this.stage.location = 'table';
+      this.tableCamera = 'player';
+      this.stage.selectTavernCamera('table');
       this.view.env.setTableActive(true, options.room);
       const { feltTopY, feltRadius, feltHalfLen } = this.view.assets;
       Object.assign(this.view.layout, { feltY: feltTopY, radius: feltRadius, halfLen: feltHalfLen });
@@ -105,18 +107,29 @@
       this.showBar();
     }
 
-    showBar(animate = true) {
-      return this.showRoom('bar', animate);
+    showBar() {
+      this.showRoom('bar');
     }
 
-    showRoom(location, animate = true) {
+    showRoom(location) {
       if (this.sessionActive) return;
-      const crossesVipWall = (this.stage.cameraRoom === 'vip') !== (location === 'vip');
+      if (location !== 'free' && !this.stage.lobbyViews[location]) return;
+      if (location !== 'free') this.lastRoomCamera = location;
       this.stage.location = location;
       this.view.env.setTableActive(false);
-      this.stage.updateProjection();
+      this.stage.selectTavernCamera(location);
       this.lounge.updateSessionUi();
-      return this.stage.flyTo(this.stage.defaultView(), animate && !this.view.reduceMotion && !crossesVipWall ? .65 : 0);
+    }
+
+    showTableCamera(name) {
+      if (!this.sessionActive || this.ending) return;
+      if (this.replaying || this.view.shove) {
+        this.hud.toast('回放或特写结束后可切换机位');
+        return;
+      }
+      this.tableCamera = name;
+      this.lounge.updateCameraUi();
+      return this.stage.flyTo(this.stage.tableView(name), this.view.reduceMotion ? 0 : .58);
     }
 
     waitReplay() {
@@ -173,6 +186,7 @@
       const eng = engine || this.engine;
       const hud = this.hud;
       hud.setInfo({ pot: eng.pot(), street: eng.street, hand: eng.handNo, actor: eng.phase === 'betting' ? eng.toAct : -1, blinds: eng.blinds });
+      this.view.env.updateDisplay(eng.handNo, eng.blinds, eng.pot());
       for (let i = 0; i < eng.players.length; i++) hud.updateSeat(i, this.seatData(i, null, eng));
       hud.setBoard(eng.board);
       const hero = eng.players[HERO];
@@ -626,18 +640,23 @@
       PK.game = game;
       document.body.dataset.seats = String(seats.length);
       const autoStart = DEBUG || AUTO || STOP_AT;
-      if (!autoStart) game.showBar(false);
+      if (autoStart) {
+        view.env.setTableActive(true, game.options.room);
+        stage.updateProjection();
+        stage.applyView(stage.defaultView());
+        view.env.update(0);
+      } else game.showBar();
       PK.timing.sceneMs = performance.now() - t0 - PK.timing.assetsMs;
       setStatus('预编译着色器…', 0.9);
       const tShader = performance.now();
       try {
-        if (stage.renderer.compileAsync) await stage.renderer.compileAsync(stage.scene, stage.camera);
+        if (stage.renderer.compileAsync) await stage.renderer.compileAsync(stage.scene, stage.renderCamera);
       } catch (err) {
         errors.push('compileAsync: ' + String(err));
       }
       PK.timing.shaderMs = performance.now() - tShader;
       // 首帧
-      stage.renderer.render(stage.scene, stage.camera);
+      stage.renderer.render(stage.scene, stage.renderCamera);
       PK.firstFrameMs = performance.now();                       // 自页面导航开始的全程耗时（含 CDN 下载 three.js）
       PK.timing.firstFrameMs = PK.firstFrameMs;
       PK.timing.ownMs = PK.firstFrameMs - MODULE_START_MS;       // 页面自身耗时（模块开始执行 → 首帧）
@@ -653,8 +672,10 @@
       const anchor = new THREE.Vector3();
       const tick = (dt) => {
         last = performance.now();
-        stage.controls.update();
-        stage.keepCameraInside();
+        if (stage.renderCamera === stage.camera) {
+          stage.controls.update();
+          stage.keepCameraInside();
+        } else stage.updateWalkCamera(dt);
         view.update(dt);
         for (let i = 0; i < seats.length; i++) {
           const el = hud.seatEls[i];
@@ -673,7 +694,7 @@
           }
         }
       };
-      const render = () => stage.renderer.render(stage.scene, stage.camera);
+      const render = () => stage.renderer.render(stage.scene, stage.renderCamera);
       const frame = (now) => {
         tick(Math.min(0.05, Math.max(0, (now - last) / 1000)));
         render();

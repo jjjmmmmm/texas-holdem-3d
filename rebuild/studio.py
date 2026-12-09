@@ -159,11 +159,11 @@ def pipe(name, points, radius, mat, group):
     return assign(bpy.data.objects.new(name, curve), group, mat)
 
 
-def text(name, value, at, height, mat, group, *, rotation=(0, 0, 0)):
+def text(name, value, at, height, mat, group, *, rotation=(0, 0, 0), relief=.001):
     font = bpy.data.curves.new(name, "FONT")
     font.body, font.size, font.align_x, font.align_y = value, height, "CENTER", "CENTER"
-    font.extrude = .001
-    font.bevel_depth = .0007
+    font.extrude = relief
+    font.bevel_depth = relief * .7
     obj = assign(bpy.data.objects.new(name, font), group, mat)
     obj.location, obj.rotation_euler = at, rotation
     return obj

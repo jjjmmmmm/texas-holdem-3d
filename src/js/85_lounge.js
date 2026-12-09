@@ -66,7 +66,7 @@
       $('lounge-close').onclick = () => this.dialog.close();
       $('btn-table').onclick = () => this.openTable();
       $('btn-bar').onclick = () => this.openBar();
-      $('room-view').onchange = (event) => this.game.showRoom(event.currentTarget.value);
+      this.bindCameraMenu();
       $('btn-leave').onclick = $('res-leave').onclick = () => this.openLeave();
       $('btn-notebook').onclick = () => this.openNotes();
       $('btn-puzzles').onclick = () => this.openPuzzles();
@@ -87,6 +87,7 @@
     }
 
     heading(title, panel = '') {
+      $('camera-menu').open = false;
       $('lounge-title').textContent = title;
       this.dialog.dataset.panel = panel;
       this.body.replaceChildren();
@@ -99,6 +100,7 @@
       const canvas = stage.renderer.domElement;
       const ray = new THREE.Raycaster();
       const cursor = new THREE.Vector2();
+      const walls = ['Backdrop', 'VipDoor'].map((name) => stage.scene.getObjectByName(name));
       let origin;
       canvas.addEventListener('pointerdown', (event) => { origin = [event.clientX, event.clientY]; });
       canvas.addEventListener('click', (event) => {
@@ -106,9 +108,49 @@
           !origin || Math.hypot(event.clientX - origin[0], event.clientY - origin[1]) > 7) return;
         const r = canvas.getBoundingClientRect();
         cursor.set((event.clientX - r.left) / r.width * 2 - 1, 1 - (event.clientY - r.top) / r.height * 2);
-        ray.setFromCamera(cursor, stage.camera);
-        if (ray.intersectObject(view.env.bar, true).length) this.openBar();
+        ray.setFromCamera(cursor, stage.renderCamera);
+        const [hit] = ray.intersectObject(view.env.bar, true);
+        if (!hit) return;
+        const [wall] = ray.intersectObjects(walls, true);
+        if (!wall || wall.distance >= hit.distance) this.openBar();
       });
+    }
+
+    bindCameraMenu() {
+      const menu = $('camera-menu');
+      const summary = menu.querySelector('summary');
+      for (const button of menu.querySelectorAll('[data-view]')) {
+        button.onclick = () => {
+          menu.open = false;
+          if (this.game.sessionActive) this.game.showTableCamera(button.dataset.view);
+          else this.game.showRoom(button.dataset.view);
+          if (this.game.stage.location === 'free') this.game.stage.renderer.domElement.focus({ preventScroll: true });
+          else summary.focus();
+        };
+      }
+      $('walk-home').onclick = () => this.game.stage.resetWalkCamera();
+      document.addEventListener('pointerdown', (event) => { if (!menu.contains(event.target)) menu.open = false; });
+      document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape' || this.dialog.open) return;
+        if (menu.open) {
+          menu.open = false;
+          summary.focus();
+        } else if (this.game.stage.location === 'free') {
+          this.game.showRoom(this.game.lastRoomCamera);
+          summary.focus();
+        } else return;
+        event.preventDefault();
+      });
+    }
+
+    updateCameraUi() {
+      const active = this.game.sessionActive;
+      const group = $(active ? 'table-cameras' : 'gallery-cameras');
+      const name = active ? this.game.tableCamera : this.game.stage.location;
+      const selected = group.querySelector(`[data-view="${name}"]`);
+      for (const button of group.querySelectorAll('[data-view]')) button.setAttribute('aria-pressed', String(button === selected));
+      $('camera-selection').textContent = selected?.textContent || '';
+      $('camera-help').classList.toggle('hidden', name !== 'free');
     }
 
     updateSessionUi() {
@@ -117,8 +159,9 @@
       $('btn-table').classList.toggle('hidden', active);
       $('btn-leave').classList.toggle('hidden', !active);
       $('btn-bar').textContent = active ? '点单' : '吧台酒单';
-      $('room-view').classList.toggle('hidden', active);
-      if (!active) $('room-view').value = this.game.stage.location;
+      $('gallery-cameras').classList.toggle('hidden', active);
+      $('table-cameras').classList.toggle('hidden', !active);
+      this.updateCameraUi();
     }
 
     openLeave() {

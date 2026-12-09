@@ -34,7 +34,7 @@
     controls.target.set(0, 0.78, 0);
 
     const stage = {
-      renderer, scene, camera, controls,
+      renderer, scene, camera, controls, renderCamera: camera,
       aspect: 1, portrait: false, width: 1, height: 1,
       fly: null, overhead: false, location: 'table', lobbyViews: {}, cameraRoom: 'standard',
     };
@@ -70,19 +70,18 @@
       }
     };
     stage.updateProjection = () => {
-      camera.fov = stage.overhead ? 54 : stage.portrait ? 46 : stage.lobbyViews[stage.location]?.fov || (stage.cameraRoom === 'vip' ? 44 : 38);
+      camera.fov = stage.overhead ? 54 : stage.portrait ? 46 : (stage.cameraRoom === 'vip' ? 44 : 38);
       camera.updateProjectionMatrix();
+      stage.resizeTavernCamera?.();
     };
 
-    stage.readView = () => ({
-      distance: controls.getDistance(), polar: controls.getPolarAngle(), azimuth: controls.getAzimuthalAngle(),
-      zoom: camera.zoom, target: controls.target.clone(),
-    });
+    stage.readView = () => {
+      const sphere = new THREE.Spherical().setFromVector3(offset.subVectors(camera.position, controls.target));
+      return { distance: sphere.radius, polar: sphere.phi, azimuth: sphere.theta, zoom: camera.zoom, target: controls.target.clone() };
+    };
 
     /** 默认机位：横向时玩家在长边、桌子横放；竖屏时玩家在短边、桌子长轴顺着视线。 */
     stage.defaultView = () => {
-      const lobby = stage.lobbyViews[stage.location];
-      if (lobby) return { ...lobby, target: lobby.target.clone() };
       if (stage.cameraRoom === 'vip' && !stage.portrait) {
         return { azimuth: 0, polar: .89, distance: 2.96, target: new THREE.Vector3(0, .96, 0) };
       }
@@ -95,6 +94,14 @@
         distance: Math.max(stage.portrait ? 4.5 : 3.55, need / hHalf),
         target: new THREE.Vector3(0, stage.portrait ? 0.68 : 1.12, 0),
       };
+    };
+
+    stage.tableView = (name) => {
+      const view = stage.defaultView();
+      if (name === 'opposite') view.azimuth += Math.PI;
+      if (name === 'side') view.azimuth += Math.PI / 2;
+      if (name === 'overhead') Object.assign(view, { polar: .10, distance: 2.68, target: new THREE.Vector3(0, .75, 0) });
+      return { ...view, zoom: 1 };
     };
 
     stage.applyView = (v) => {
@@ -160,6 +167,7 @@
       stage.updateProjection();
       renderer.setSize(w, h, false);
       // 视口宽高比变化时保持桌面完整可见（不打断用户的手动环绕，除非横竖屏切换）
+      if (stage.renderCamera !== camera) return;
       if (stage.portrait !== wasPortrait && stage.onOrientation) stage.onOrientation(stage.portrait);
       else if (!stage.fly && !stage.overhead) {
         const v = stage.defaultView();
@@ -222,20 +230,37 @@
     const door = root.getObjectByName('VipDoor');
     scene.add(root);
     root.updateMatrixWorld(true);
-    const publicNames = ['EntryDecor', 'FrontBar', 'BarDecor', 'LoungeDecor', 'PublicDecor', 'StandardDecor', 'StandardTable'];
+    const publicNames = ['EntryDecor', 'FrontBar', 'BarDecor', 'BottleDisplay', 'LoungeDecor', 'PublicDecor', 'StandardDecor', 'StandardTable'];
     const vipNames = ['VipDecor', 'VipTable'];
-    const staticNames = [...publicNames, ...vipNames, 'Backdrop', 'VipDoor'];
+    const ceiling = root.getObjectByName('Ceiling');
+    const street = root.getObjectByName('Street');
+    const showroom = root.getObjectByName('ShowroomPoker');
+    const architecture = root.getObjectByName('Backdrop');
+    const staticNames = [...publicNames, ...vipNames, 'Backdrop', 'Ceiling', 'Street', 'VipDoor'];
     const shade = new Map();
+    const glassCloseup = [];
     for (const name of staticNames) {
       root.getObjectByName(name).traverse((object) => {
         if (!object.isMesh || !(object.material.transmission > 0)) return;
         const material = object.material;
+        const architectural = /glazing|etched/.test(material.name);
+        const vessel = /glass|crystal|bottle/i.test(material.name);
         if (!shade.has(material)) {
           const glass = material.clone();
           glass.transmission = 0;
+          glass.transparent = architectural || vessel;
+          glass.opacity = architectural ? .15 : material.name === 'Cypress green bottle' ? .31 : vessel ? .22 : 1;
+          glass.depthWrite = !glass.transparent;
           shade.set(material, glass);
         }
         object.material = shade.get(material);
+        if (vessel && (name === 'BottleDisplay' || name === 'FrontBar' || name === 'BarDecor')) {
+          const optical = material.clone();
+          optical.transparent = false;
+          optical.opacity = 1;
+          optical.depthWrite = true;
+          glassCloseup.push({ object, optical, fast: object.material });
+        }
       });
     }
     let woodMap;
@@ -244,20 +269,18 @@
         object.receiveShadow = true;
         if (object.material.name === 'Smoked walnut veneer') woodMap = object.material.map;
       }
-      if (object.isPerspectiveCamera && object.name.startsWith('View_')) {
-        const distance = object.userData.orbitDistance;
-        const aim = object.getWorldDirection(new THREE.Vector3()).multiplyScalar(distance);
-        const angles = new THREE.Spherical().setFromVector3(aim.clone().negate());
-        stage.lobbyViews[object.name.slice(5)] = {
-          target: object.getWorldPosition(new THREE.Vector3()).add(aim), distance,
-          azimuth: angles.theta, polar: angles.phi, fov: object.fov,
-        };
+      if (object.isCamera && object.name.startsWith('View_')) {
+        const lens = object.clone();
+        object.matrixWorld.decompose(lens.position, lens.quaternion, lens.scale);
+        if (lens.isOrthographicCamera) lens.userData.frame = [lens.right - lens.left, lens.top - lens.bottom];
+        stage.lobbyViews[object.name.slice(5)] = lens;
       }
     });
+    PK.installTavernCameras(stage, architecture.userData.walk);
     for (const room of Object.values(assets.rooms)) {
       for (const solid of [room.table, room.settledSeats]) solid.traverse((obj) => { if (obj.isMesh) obj.castShadow = true; });
     }
-    const peripheral = ['EntryDecor', 'LoungeDecor', 'BarDecor', 'FrontBar'].map((name) => {
+    const peripheral = ['EntryDecor', 'LoungeDecor', 'BarDecor', 'BottleDisplay', 'FrontBar'].map((name) => {
       const node = root.getObjectByName(name);
       return { node, bounds: new THREE.Box3().setFromObject(node) };
     });
@@ -265,7 +288,7 @@
     const clipMatrix = new THREE.Matrix4();
     for (const [x, y, z, power] of [
       [5.29, 2.47, -5.84, 16], [5.20, 1.87, -7.51, 9.2], [7.97, 1.65, -3.0, 6],
-      [5.22, 1.72, -2.92, 5.4], [5.52, 1.75, 2.62, 5.7],
+      [5.22, 1.72, -2.92, 5.4], [5.52, 1.75, 2.62, 5.7], [4.48, 1.97, 3.90, 6],
       [-.43, 2.69, -5.59, 15], [-.40, 1.93, -7.36, 8.7], [1.93, 2.59, -2.04, 7],
     ]) {
       const lamp = new THREE.PointLight(0xffc088, power, 4.6, 2);
@@ -325,6 +348,27 @@
     let activeRoom = 'standard';
     let petAction = 0;
     let time = 0;
+    const displays = {};
+    const slate = document.createElement('canvas');
+    slate.width = 480;
+    slate.height = 160;
+    const ink = slate.getContext('2d');
+    const slateMap = new THREE.CanvasTexture(slate);
+    slateMap.colorSpace = THREE.SRGBColorSpace;
+    const panel = new THREE.MeshBasicMaterial({ map: slateMap, toneMapped: false });
+    for (const [room, width, height, position, yaw] of [
+      ['standard', .93, .35, [-.17, 2.21, -3.016], 0],
+      ['vip', .57, .267, [2.422, 2.30, -6.72], -Math.PI / 2],
+    ]) {
+      const display = new THREE.Mesh(new THREE.PlaneGeometry(width, height), panel);
+      display.name = room === 'vip' ? 'VipLiveDisplay' : 'StandardLiveDisplay';
+      display.position.set(...position);
+      display.rotation.y = yaw;
+      display.visible = false;
+      root.add(display);
+      displays[room] = display;
+    }
+    let displayState = '';
 
     function placeStand(layout) {
       const right = layout.right();
@@ -365,6 +409,10 @@
         stage.controls.target.add(shift);
         stage.setCameraRoom(active ? room : stage.location, root.position);
         door.rotation.y = active ? Math.PI / 2 : 0;
+        ceiling.visible = street.visible = active || stage.location !== 'plan';
+        showroom.visible = !active;
+        for (const [key, display] of Object.entries(displays)) display.visible = active && key === room;
+        for (const { object, fast, optical } of glassCloseup) object.material = !active && stage.location === 'bottles' ? optical : fast;
         for (const name of publicNames) root.getObjectByName(name).visible = !onTable || room === 'standard';
         for (const name of vipNames) root.getObjectByName(name).visible = !onTable || room === 'vip';
         for (const section of Object.values(assets.rooms)) section.settledSeats.visible = !onTable;
@@ -394,6 +442,25 @@
         Object.entries(cups).forEach(([key, obj]) => { obj.visible = id === key; });
         coaster.visible = !!id;
         steam.visible = id === 'coffee';
+      },
+      updateDisplay(hand, blinds, pot) {
+        const state = [activeRoom, hand, blinds.sb, blinds.bb, pot].join('/');
+        if (state === displayState) return;
+        displayState = state;
+        ink.fillStyle = '#12100c';
+        ink.fillRect(0, 0, slate.width, slate.height);
+        ink.strokeStyle = '#886742';
+        ink.lineWidth = 2;
+        ink.strokeRect(8, 8, 464, 144);
+        ink.font = '22px Georgia, serif';
+        ink.fillStyle = '#bd9870';
+        ink.fillText(activeRoom === 'vip' ? 'PRIVATE RESERVE' : 'LATE LAMP  •  STANDARD', 27, 44);
+        ink.fillStyle = '#ead2a8';
+        ink.font = '36px Georgia, serif';
+        ink.fillText(`POT  ${PK.formatNum(pot)}`, 27, 93);
+        ink.font = '22px Georgia, serif';
+        ink.fillText(`HAND ${hand}    /    BLINDS ${PK.formatNum(blinds.sb)}–${PK.formatNum(blinds.bb)}`, 27, 131);
+        slateMap.needsUpdate = true;
       },
       setKeepsake(id) {
         displayCoaster.visible = true;

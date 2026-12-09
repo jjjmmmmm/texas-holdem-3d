@@ -1,10 +1,13 @@
 """Bake editable Blender furniture into spatial GLB batches for the existing game."""
 from pathlib import Path
+import sys
 import bpy
-from mathutils import Vector
 
 ROOT=Path(__file__).resolve().parent
 GAME=ROOT.parent
+sys.path.insert(0,str(ROOT))
+from layout import camera_walk_area
+
 context=bpy.context
 scene=context.scene
 batch=bpy.data.collections.new("Desktop game export")
@@ -52,17 +55,35 @@ context.view_layer.update()
 architecture=members("00_Architecture")
 leaf=[obj for obj in architecture if "VIP entry" in obj.name and ("door leaf" in obj.name or "handle" in obj.name)]
 assert len(leaf)==2
-combine("Backdrop",[obj for obj in architecture if obj not in leaf])
+ceiling=members("Ceiling and beams")
+exterior=members("Street and steps")
+built=combine("Backdrop",[obj for obj in architecture if obj not in leaf and obj not in ceiling and obj not in exterior])
+
+def walk_rect(rect):
+    left,bottom,right,top=rect
+    return [left,-top,right,-bottom]
+
+walk=camera_walk_area()
+built["walk"]={
+    "bounds":walk_rect(walk["bounds"]),
+    "obstacles":[value for rect in walk["obstacles"] for value in walk_rect(rect)],
+    "spawn":[walk["spawn"][0],-walk["spawn"][1]],
+}
+combine("Ceiling",ceiling)
+combine("Street",exterior)
 combine("VipDoor",leaf,(2.38,3.18,0))
 combine("EntryDecor",members("01_Entrance"))
 combine("LoungeDecor",members("05_Lounge"))
 combine("PublicDecor",members("06_Decorations"))
+combine("ShowroomPoker",members("Showroom staged props"))
 
 front=bpy.data.objects["FrontBar"]
 front_parts=set(front.children_recursive)
 front.name="Editor FrontBar"
 combine("FrontBar",front_parts)
-combine("BarDecor",[obj for obj in members("04_Bar") if obj not in front_parts])
+bottles=set(members("Bar bottle display glass"))
+combine("BottleDisplay",bottles)
+combine("BarDecor",[obj for obj in members("04_Bar") if obj not in front_parts and obj not in bottles])
 
 for title, source_name, region in [
     ("Standard","StandardTable","02_Standard_Poker"),
@@ -98,18 +119,10 @@ for name,obj in zip(props,destination.objects):
     obj.hide_set(False)
     depot.append(obj)
 
-for key, camera_name, look_at in [
-    ("bar","bar",(5.48,6.96,1.26)),
-    ("entry","entry",(1.74,3.64,1.25)),
-    ("overview","overview",(1.36,3.58,1.18)),
-    ("guests","lounge",(7.73,1.20,1.04)),
-    ("service","service",(4.88,6.77,1.10)),
-    ("standard","standard",(.04,.17,.90)),
-    ("vip","vip",(-.53,5.98,1.12)),
-]:
-    obj=bpy.data.objects[camera_name].copy()
-    obj.name="View_"+key
-    obj["orbitDistance"]=(obj.location-Vector(look_at)).length
+for source in members("08_Cameras"):
+    assert source.type == "CAMERA", source.name
+    obj=source.copy()
+    obj.name="View_"+("guests" if source.name == "lounge" else source.name)
     batch.objects.link(obj)
     depot.append(obj)
 bpy.ops.object.select_all(action="DESELECT")

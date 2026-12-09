@@ -45,15 +45,31 @@
     <nav id="toolbar">
       <button id="btn-table" class="tool" type="button">入座开桌</button>
       <button id="btn-bar" class="tool" type="button">吧台酒单</button>
-      <select id="room-view" class="tool" aria-label="酒馆视角">
-        <option value="bar">吧台</option>
-        <option value="entry">入口</option>
-        <option value="overview">酒馆全景</option>
-        <option value="standard">普通牌桌</option>
-        <option value="vip">VIP 包间</option>
-        <option value="guests">休闲社交区</option>
-        <option value="service">吧台工作区</option>
-      </select>
+      <details id="camera-menu">
+        <summary class="tool" aria-label="机位">机位 <span id="camera-selection">吧台正面</span></summary>
+        <div class="camera-list">
+          <div id="gallery-cameras" class="camera-grid" role="group" aria-label="酒馆机位">
+            <button type="button" data-view="overview">酒馆全景</button>
+            <button type="button" data-view="plan">全馆俯视</button>
+            <button type="button" data-view="facade">临街招牌</button>
+            <button type="button" data-view="entry">入口与接待</button>
+            <button type="button" data-view="standard">普通牌桌</button>
+            <button type="button" data-view="vip">VIP 包间</button>
+            <button type="button" data-view="bar">吧台正面</button>
+            <button type="button" data-view="service">吧台工作区</button>
+            <button type="button" data-view="guests">休闲社交区</button>
+            <button type="button" data-view="chips">纸牌与筹码特写</button>
+            <button type="button" data-view="bottles">酒瓶与酒具特写</button>
+            <button type="button" data-view="free">自由机位</button>
+          </div>
+          <div id="table-cameras" class="camera-grid hidden" role="group" aria-label="牌局机位">
+            <button type="button" data-view="player">我的座位</button>
+            <button type="button" data-view="overhead">桌面俯视</button>
+            <button type="button" data-view="opposite">对面座位</button>
+            <button type="button" data-view="side">桌边侧视</button>
+          </div>
+        </div>
+      </details>
       <button id="btn-leave" class="tool hidden" type="button">结束本桌</button>
       <button id="btn-notebook" class="tool" type="button">手记</button>
       <button id="btn-puzzles" class="tool" type="button">练习</button>
@@ -69,6 +85,10 @@
   <div id="tray" class="idle">
     <div id="hole" class="card-row" aria-label="你的底牌"></div>
     <div id="hand-name"></div>
+  </div>
+  <div id="camera-help" class="panel hidden">
+    <span><kbd>WASD</kbd> / <kbd>方向键</kbd> 移动 · 拖动环顾 · <kbd>Esc</kbd> 退出</span>
+    <button type="button" id="walk-home">回到入口</button>
   </div>
 
   <section id="actions" class="panel hidden" aria-label="操作面板">

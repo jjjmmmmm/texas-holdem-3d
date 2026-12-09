@@ -92,8 +92,9 @@ def reception(g,m):
     rect("Exterior mat", (3.13,-3.92,4.68,-3.39), .009,.022,m["rug"],g["exterior"],.007)
     box("Branded entrance sign", (3.88,-3.479,2.91),(1.57,.103,.34),m["metal"],g["exterior"],.029)
     text("House exterior letters","LATE LAMP", (3.88,-3.536,2.925),.118,m["amber"],g["exterior"],rotation=(math.pi/2,0,0))
-    text("House hours on the reveal","POKER  /  BAR", (5.08,-3.255,1.55),.105,m["brass"],group,
-         rotation=(math.pi/2,0,math.pi))
+    box("Entrance etched opening-hours plate",(5.06,-3.458,1.52),(.39,.061,.34),m["metal"],g["exterior"],.012)
+    for line,z,size in [("POKER / BAR",1.61,.034),("OPEN 18:00",1.535,.034),("LAST POUR 02:00",1.47,.024)]:
+        text("Etched opening hours",line,(5.06,-3.494,z),size,m["brass"],g["exterior"],rotation=(math.pi/2,0,0))
     box("Exterior entry lamp", (4.87,-3.447,2.46),(.19,.134,.30),m["amber"],g["exterior"],.020)
     illuminate("Street entrance pool",(4.88,-3.56,2.44),(4.58,-3.66,.35),(1,.69,.41),38,.19,lt)
     lamp("Intake desk lamp",5.52,-2.62,1.022,.43,m,group,lt)
@@ -117,6 +118,16 @@ def social_room(g,m):
         book.rotation_euler.z=ang
     x,y=7.24,.66
     lathe("Low snack bowl",(x,y,.480),[(.037,0),(.053,.017),(.072,.036),(.070,.041),(.060,.030),(.030,.009)],m["brass"],group)
+    roasted=material("Roasted almond skin",(.35,.15,.051),.71)
+    for i,(dx,dy) in enumerate([(-.025,.012),(.015,-.018),(.031,.016),(-.006,-.03),(.003,.022)]):
+        nut=lathe("A few roasted almonds",(x+dx,y+dy,.503),
+            [(.003,0),(.011,.005),(.013,.011),(.004,.016)],roasted,group,steps=12,scale=(1,.52,1))
+        nut.rotation_euler.z=i*.91
+    for x,y,z,yaw in [(6.98,2.91,.579,-.15),(7.93,1.95,.628,1.14)]:
+        pillow=box("Copper velvet lumbar cushion",(x,y,z),(.245,.123,.200),m["curtain"],group,.057)
+        pillow.rotation_euler=(.18,0,yaw)
+    menu=box("Folded drinks menu in the lounge",(6.64,1.04,.487),(.161,.106,.008),m["cream"],group,.002)
+    menu.rotation_euler.z=-.12
     place_model("potted_plant_04","Lounge end plant",(7.98,-1.03,0),(.42,.43,.68),-.22,group)
     # A side street exists beyond the east windows. It uses the same licensed night plate as the front.
     vista = bpy.data.materials["Rain-wet street beyond glass"]
@@ -177,8 +188,13 @@ def private_room(g,m):
     screen=material("Quiet amber scoreboard",(.08,.09,.073),.39,emission=.39)
     box("Private scoreboard face", (2.437,6.72,2.30),(.019,.59,.30),screen,group,.011)
     text("Private room placard","PRIVATE ROOM", (1.86,3.068,2.45),.103,m["brass"],group,rotation=(math.pi/2,0,0))
-    box("VIP waiting bench bolster",(-2.01,3.492,.491),(1.48,.371,.117),m["leather"],group,.033)
+    box("VIP banquette piped seat",(-2.01,3.49,.491),(1.48,.39,.138),m["leather"],group,.044)
     box("VIP waiting bench base",(-2.01,3.492,.255),(1.40,.32,.39),m["walnut"],group,.035)
+    back=box("VIP private leather banquette back",(-2.01,3.328,.764),(1.47,.115,.448),m["leather"],group,.046)
+    back.rotation_euler.x=.06
+    for x in [-2.45,-2.16,-1.88,-1.59]:
+        lathe("Inset antique banquette button",(x,3.387,.782),
+              [(.015,0),(.013,.006),(.008,.009)],m["darkLeather"],group,steps=18).rotation_euler.x=-math.pi/2
 
 
 def standard_accents(g,m):
@@ -196,26 +212,46 @@ def standard_accents(g,m):
     text("Board table notice","STANDARD PLAY",(-.17,3.026,2.14),.038,m["cream"],group,rotation=(math.pi/2,0,0))
     box("Recessed utility tray on the side station",(-2.73,.66,.735),(.42,.29,.041),m["metal"],g["decor"],.018)
     box("Under-tray side station",(-2.73,.66,.340),(.385,.278,.667),m["walnut"],g["decor"],.026)
+    rack=box("Covered cashier's spare chip rack",(-2.73,.66,.779),(.261,.132,.048),m["walnut"],g["decor"],.012)
+    rack.rotation_euler.z=.05
+    box("House spare deck carton",(-2.74,.735,.784),(.075,.100,.022),m["darkRed"],g["decor"],.002)
 
 
 def poker_display(g,m):
     group = collection("Showroom staged props",g["props"])
+    pale=material("Cream linen face stock",(.76,.74,.64),.54)
+    print_stock=material("Printed poker artwork on uncoated card",(.9,.86,.76),.82)
+    texture(print_stock,LIBRARY/"showroom-cards.jpg","Base Color")
+    chip_green=material("Dense green ceramic chip",(.052,.195,.112),.53)
+    chip_colors=[m["darkRed"],chip_green,m["cream"],m["metal"],m["brass"]]
     for axis in [plan.STANDARD,plan.VIP]:
         x,y=axis
         for n in range(5):
-            card = empty(f"Table demo card {n+1}",group,(x+(n-2)*.076,y-.082,FELT_HEIGHT+.002))
-            pale=material(f"Display ivory card {n}",(.72,.70,.61),.57)
-            block=box("Real card thickness", (0,0,.002),(.0627,.0878,.0031),pale,group,.0016)
-            block.parent=card
-            suit = ["A","K","Q","J","10"][n]
-            stamp = text("Printed demo rank",suit,(-.011,.026,.0041),.013,m["darkRed" if n in [1,2] else "ink"],group)
-            stamp.parent=card
+            card=box(f"Bound and printed display card {n+1}", (0,0,0),(.0627,.0878,.0031),pale,group,.001)
+            card.location=(x+(n-2)*.076,y-.143,FELT_HEIGHT+.00155)
+            card.data.materials.append(print_stock)
+            for face in card.data.polygons:
+                if face.normal.z < .99:
+                    continue
+                face.material_index=1
+                for loop in face.loop_indices:
+                    vertex=card.data.vertices[card.data.loops[loop].vertex_index].co
+                    card.data.uv_layers.active.data[loop].uv=((n+.012+.976*(vertex.x/.0627+.5))/5,vertex.y/.0878+.5)
         for i,(xx,yy) in enumerate([(.17,.113),(.21,.141),(-.36,-.315),(-.308,-.315),(.53,.28)]):
-            for stack in range([6,11,8,5,7][i]):
-                chip=lathe("Thin faced poker display chip",(x+xx,y+yy,FELT_HEIGHT+stack*.0034),
+            count=[6,11,8,5,7][i]
+            for stack in range(count):
+                shift=.001*math.sin(stack*1.8+i)
+                chip=lathe("Thin faced poker display chip",(x+xx+shift,y+yy,FELT_HEIGHT+stack*.0034),
                            [(.0183,0),(.0195,.0005),(.0195,.0029),(.0183,.0034)],
-                           m[("darkRed","gin","cream","metal","bourbon")[i]],group,steps=30)
-                chip.rotation_euler.z=stack*.142
+                           chip_colors[i],group,steps=30)
+            z=FELT_HEIGHT+count*.0034
+            lathe("Inlaid chip centre",(x+xx+shift,y+yy,z),[(.012,0),(.012,.0004)],pale,group,steps=24)
+            text("Printed chip denomination",["5","25","100","500","1K"][i],(x+xx+shift,y+yy-.003,z+.00095),.008,m["ink"],group,relief=0)
+        for n,(legend,xx,yy) in enumerate([("D",.42,-.24),("SB",-.59,.24),("BB",-.48,.25),("ALL IN",.42,.32)]):
+            z=FELT_HEIGHT+.001
+            lathe("Engraved table marker "+legend,(x+xx,y+yy,z),[(.022,0),(.025,.002),(.024,.005)],
+                  m["darkRed"] if n==3 else m["brass"],group,steps=32,scale=(1.42 if n==3 else 1,1,1))
+            text("Marker lettering "+legend,legend,(x+xx,y+yy-.004,z+.00572),.010,pale,group,relief=0)
 
 
 def finish_rooms(g,m):

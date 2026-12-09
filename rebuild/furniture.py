@@ -100,8 +100,8 @@ def make_poker_table(kind, coords, group, m):
         pipe("Leather welt bead", [(x,y,z) for x,y in line+[line[0]]], .0028, m["leather"], group)
     line = stadium(length, width, trim + .090)
     pipe("Printed betting line", [(x,y,FELT_HEIGHT+.001) for x,y in line+[line[0]]], .00125, gold, group)
-    text("Cloth brand", "LATE LAMP", (0, .085, FELT_HEIGHT+.0015), .102, gold, group)
-    text("Cloth subtitle", "PRIVATE RESERVE" if deluxe else "HOLD'EM ROOM", (0, -.030, FELT_HEIGHT+.0015), .039, gold, group)
+    text("Cloth brand", "LATE LAMP", (0, .085, FELT_HEIGHT+.0002), .102, gold, group, relief=0)
+    text("Cloth subtitle", "PRIVATE RESERVE" if deluxe else "HOLD'EM ROOM", (0, -.030, FELT_HEIGHT+.0002), .039, gold, group, relief=0)
     for x in [-.74,.74]:
         lathe("Turned solid timber column", (x,0,0), [
             (.158,.058),(.185,.089),(.180,.105),(.150,.138),(.118,.149),(.107,.198),

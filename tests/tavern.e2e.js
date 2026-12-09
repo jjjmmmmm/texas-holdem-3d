@@ -93,13 +93,14 @@ async function run() {
         ['Bottle-green worsted', 'Smoked walnut veneer', 'Oil-finished plank floor', 'VIP bottle-green worsted'].every((name) => materials.has(name));
     }));
     for (const spot of ['entry', 'overview', 'guests', 'service', 'vip', 'standard', 'bar']) {
-      await page.getByLabel('酒馆视角').selectOption(spot);
+      await page.locator('#camera-menu summary').click();
+      await page.locator(`#gallery-cameras [data-view="${spot}"]`).click();
       await page.waitForFunction((id) => PK.game.stage.location === id && !PK.game.stage.fly, spot);
       if (spot !== 'bar') await shot(page, 'room-' + spot);
     }
     const barPoint = await page.evaluate(() => {
       const { stage } = PK.game;
-      const projected = stage.controls.target.clone().set(5.06, 1.123, -5.58).project(stage.camera);
+      const projected = stage.controls.target.clone().set(5.06, 1.123, -5.58).project(stage.renderCamera);
       return [(projected.x + 1) * stage.width / 2, (1 - projected.y) * stage.height / 2];
     });
     await page.mouse.click(...barPoint);

@@ -193,8 +193,8 @@ def setup_views(g):
         "bar": ((5.71, 2.97, 1.58), (5.48, 6.96, 1.26), 29),
         "service": ((8.24, 6.63, 1.63), (4.88, 6.77, 1.10), 26),
         "lounge": ((4.09, .98, 1.58), (7.73, 1.20, 1.04), 27),
-        "chips": ((.34, -.58, 1.10), (-.07, -.08, .77), 43),
-        "bottles": ((6.47, 6.70, 1.69), (5.95, 7.60, 1.80), 48),
+        "chips": ((.31, -.83, 1.19), (-.025, -.08, .78), 34),
+        "bottles": ((6.22, 6.38, 1.59), (5.89, 7.63, 1.62), 40),
     }
     cams = {name: camera(name, at, aim, lens, g["camera"], name == "plan") for name, (at, aim, lens) in cfg.items()}
     for name, at, aim, color, power, size in [
@@ -214,7 +214,7 @@ def setup_views(g):
     return cams
 
 
-def render(scene, cams, views, stage, roof, exterior, resolution):
+def configure_render(scene, resolution):
     scene.render.engine = "CYCLES"
     scene.cycles.samples = 22 if resolution <= 1200 else 48
     scene.cycles.use_denoising = True
@@ -233,6 +233,10 @@ def render(scene, cams, views, stage, roof, exterior, resolution):
     scene.render.image_settings.quality = 87
     scene.render.resolution_percentage = 100
     scene.render.resolution_x = resolution
+    scene.render.resolution_y = round(resolution * .60)
+
+
+def render(scene, cams, views, stage, roof, exterior, resolution):
     for name in views:
         scene.camera = cams[name]
         top = name == "plan"
@@ -273,12 +277,13 @@ def main():
         from furniture import furnish
         furnish(args.stage, g, m)
     (ROOT / "previews").mkdir(exist_ok=True)
-    if args.views:
-        render(scene, cams, args.views.split(","), args.stage, g["roof"], g["exterior"], args.width)
+    configure_render(scene, args.width)
     scene.camera = cams["overview"]
     bpy.ops.file.pack_all()
     bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.wm.save_as_mainfile(filepath=str(ROOT / "late_lamp.blend"))
+    if args.views:
+        render(scene, cams, args.views.split(","), args.stage, g["roof"], g["exterior"], args.width)
 
 
 if __name__ == "__main__":

@@ -21,6 +21,30 @@ BAR_APPROACH = ((3.90, 2.33), (3.90, 3.94))
 STAFF_ROUTE = ((8.20, 4.12), (8.20, 6.68), (3.51, 6.68))
 
 
+def camera_walk_area():
+    """Floor-plane obstacles for the desktop walkthrough, in metres."""
+    west, south, east, north = ROOM
+    x, y = VIP_DIVIDE
+    door_left, door_right = VIP_OPENING
+    return {
+        "bounds": (west + .10, south + .10, east - .10, north - .10),
+        "spawn": (3.90, -2.25),
+        "obstacles": [
+            (west, y - .105, door_left + .055, y + .105),
+            (door_right - .07, y - .105, x + .105, y + .105),
+            (x - .12, y, x + .10, north),
+            (door_right - .12, y + .10, door_right + .01, y + .94),
+            FRONT_CLEAR, VIP_CLEAR, FRONT_BAR, BACK_BAR, RECEPTION, WAITING,
+            (3.08, 4.56, 7.61, 5.15),
+            (7.46, .09, 8.36, 2.51), (5.5, 2.41, 7.30, 3.25),
+            (6.24, .47, 7.40, 1.21), (5.00, .41, 5.94, 1.31), (6.16, -.67, 7.10, .31),
+            (7.27, 2.21, 7.85, 2.79), (4.95, 2.61, 5.53, 3.19),
+            (-2.97, .50, -2.50, .82), (-2.77, 3.29, -1.24, 3.72),
+            (-1.84, 7.26, 1.05, north), (4.51, 4.15, 4.85, 4.49),
+        ],
+    }
+
+
 def validate():
     def clear_route(points, half_width, obstacles):
         for start, end in zip(points, points[1:]):
