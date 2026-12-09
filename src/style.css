@@ -397,6 +397,11 @@ body[data-motion="off"] *, body[data-motion="off"] *::before { animation-duratio
 
 #lounge { width: min(540px, calc(100% - 24px)); max-height: min(84dvh, 750px); margin: auto; padding: 0; background: #2a211a; border: 1px solid #70533e; color: var(--text); border-radius: 14px; box-shadow: 0 25px 90px #100c09b0; }
 #lounge::backdrop { background: #110e0bb8; }
+#graphics-status { width: min(390px, calc(100% - 32px)); padding: 20px 24px; color: var(--text);
+  background: #292116; border: 1px solid var(--gold-dim); border-radius: 12px; }
+#graphics-status h2 { margin: 0; font: 600 19px var(--sans); color: var(--gold-2); }
+#graphics-status p { margin: 10px 0 0; line-height: 1.6; }
+#graphics-status::backdrop { background: #110c07c9; }
 .lounge-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; background: #34271e; position: sticky; top: 0; z-index: 1; border-bottom: 1px solid var(--gold-dim); }
 .lounge-head h2 { margin: 0; color: var(--gold-2); font: 700 24px/1.2 var(--serif); }
 #lounge-body { padding: 15px 20px 22px; font-size: 14px; line-height: 1.55; }

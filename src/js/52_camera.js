@@ -20,7 +20,10 @@
         Math.hypot(Math.max(left - x, 0, x - right), Math.max(top - z, 0, z - bottom)) < radius);
     }
 
-    function aim() { free.quaternion.setFromEuler(angles); }
+    function aim() {
+      free.quaternion.setFromEuler(angles);
+      stage.invalidate();
+    }
 
     stage.resetWalkCamera = () => {
       free.position.set(walk.spawn[0], 1.65, walk.spawn[1]);
@@ -52,6 +55,7 @@
       }
       stage.controls.enabled = name === 'table';
       stage.resizeTavernCamera();
+      stage.invalidate();
     };
 
     stage.resizeTavernCamera = () => {
@@ -78,8 +82,14 @@
       const dx = (side * Math.cos(angles.y) - forward * Math.sin(angles.y)) * distance;
       const dz = (-forward * Math.cos(angles.y) - side * Math.sin(angles.y)) * distance;
       const p = free.position;
-      if (passable(p.x + dx, p.z)) p.x += dx;
-      if (passable(p.x, p.z + dz)) p.z += dz;
+      if (dx && passable(p.x + dx, p.z)) {
+        p.x += dx;
+        stage.invalidate();
+      }
+      if (dz && passable(p.x, p.z + dz)) {
+        p.z += dz;
+        stage.invalidate();
+      }
     };
 
     window.addEventListener('keydown', (event) => {

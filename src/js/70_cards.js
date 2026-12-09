@@ -203,6 +203,7 @@
     }
 
     snap(r) {
+      this.matricesDirty = true;
       r.yaw = r.rest.yaw;
       r.cur.copy(this.restVec(r));
       this.restQuat(r, r.quat);
@@ -399,6 +400,7 @@
 
     // ------------------------------------------------------------ 每帧
     update(dt) {
+      if (!this.matricesDirty && !this.tweens.length) return false;
       for (let i = this.tweens.length - 1; i >= 0; i--) {
         const tw = this.tweens[i];
         tw.t += dt / tw.dur;
@@ -423,6 +425,7 @@
         }
       }
       this.writeMatrices();
+      return true;
     }
 
     writeMatrices() {
@@ -441,6 +444,7 @@
         }
       }
       this.body.instanceMatrix.needsUpdate = true;
+      this.matricesDirty = false;
     }
   };
 })(globalThis.PK);

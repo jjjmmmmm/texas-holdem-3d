@@ -11,6 +11,7 @@
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     renderer.shadowMap.enabled = true;
+    renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 0.93;
@@ -37,13 +38,32 @@
       renderer, scene, camera, controls, renderCamera: camera,
       aspect: 1, portrait: false, width: 1, height: 1,
       fly: null, overhead: false, location: 'table', lobbyViews: {}, cameraRoom: 'standard',
+      needsFrame: true,
     };
+    stage.invalidate = (shadows = false) => {
+      stage.needsFrame = true;
+      if (shadows) renderer.shadowMap.needsUpdate = true;
+    };
+    controls.addEventListener('change', () => stage.invalidate());
 
-    // 环境反射（程序生成的房间环境，不含任何外部资源）
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    // 反射贴图由 GPU 生成。上下文恢复后需要重新生成其像素。
     scene.environmentIntensity = 0.27;
-    pmrem.dispose();
+    let reflection;
+    stage.rebuildReflection = () => {
+      const generator = new THREE.PMREMGenerator(renderer);
+      const room = new RoomEnvironment();
+      try {
+        const next = generator.fromScene(room, 0.04);
+        reflection?.dispose();
+        reflection = next;
+        scene.environment = next.texture;
+      } finally {
+        room.dispose();
+        generator.dispose();
+      }
+      stage.invalidate(true);
+    };
+    stage.rebuildReflection();
 
     const roomMin = new THREE.Vector3();
     const roomMax = new THREE.Vector3();
@@ -73,6 +93,7 @@
       camera.fov = stage.overhead ? 54 : stage.portrait ? 46 : (stage.cameraRoom === 'vip' ? 44 : 38);
       camera.updateProjectionMatrix();
       stage.resizeTavernCamera?.();
+      stage.invalidate();
     };
 
     stage.readView = () => {
@@ -115,6 +136,7 @@
       }
       controls.update();
       stage.keepCameraInside();
+      stage.invalidate();
     };
 
     /** 相机飞行：球坐标插值 + 目标点插值。duration 秒；返回 Promise。 */
@@ -348,6 +370,7 @@
     let activeRoom = 'standard';
     let petAction = 0;
     let time = 0;
+    let nextSteamFrame = 0;
     const displays = {};
     const slate = document.createElement('canvas');
     slate.width = 480;
@@ -421,6 +444,7 @@
           placeDrink(currentLayout);
           placeStand(currentLayout);
         }
+        stage.invalidate(true);
       },
       relayout(layout) {
         currentLayout = layout;
@@ -436,12 +460,14 @@
         for (const mesh of chairs) mesh.visible = onTable;
         placeDrink(layout);
         placeStand(layout);
+        stage.invalidate(true);
       },
       setDrink(id) {
         selected = id;
         Object.entries(cups).forEach(([key, obj]) => { obj.visible = id === key; });
         coaster.visible = !!id;
         steam.visible = id === 'coffee';
+        stage.invalidate();
       },
       updateDisplay(hand, blinds, pot) {
         const state = [activeRoom, hand, blinds.sb, blinds.bb, pot].join('/');
@@ -461,30 +487,41 @@
         ink.font = '22px Georgia, serif';
         ink.fillText(`HAND ${hand}    /    BLINDS ${PK.formatNum(blinds.sb)}–${PK.formatNum(blinds.bb)}`, 27, 131);
         slateMap.needsUpdate = true;
+        stage.invalidate();
       },
       setKeepsake(id) {
         displayCoaster.visible = true;
         const colors = { champion: 0xe7ad62, tournament: 0xb69362, practice: 0x876b56, note: 0x739379, drink: 0xb67443 };
         displayCoaster.traverse((o) => { if (o.isMesh) o.material.color.setHex(colors[id] || colors.drink); });
+        stage.invalidate();
       },
-      inspectPet() { petAction = 1.7; },
-      movePet() { byBar = !byBar; placeStand(currentLayout); petAction = 1.7; },
-      update(dt) {
-        time += dt;
+      inspectPet() { petAction = 1.7; stage.invalidate(); },
+      movePet() { byBar = !byBar; placeStand(currentLayout); this.inspectPet(); },
+      prepareFrame() {
         if (onTable && activeRoom === 'standard') {
           // A tighter room-sized box avoids drawing furnishings outside the main table's view.
           stage.camera.updateMatrixWorld();
           frustum.setFromProjectionMatrix(clipMatrix.multiplyMatrices(stage.camera.projectionMatrix, stage.camera.matrixWorldInverse));
           for (const { node, bounds } of peripheral) node.visible = frustum.intersectsBox(bounds);
         }
+      },
+      update(dt) {
+        time += dt;
         if (petAction > 0) petAction = Math.max(0, petAction - dt);
-        petLight.intensity = 0.34 + 0.5 * Math.min(petAction, 1);
-        if (selected === 'coffee' && document.body.dataset.motion !== 'off') {
+        const intensity = .34 + .5 * Math.min(petAction, 1);
+        if (petLight.intensity !== intensity) {
+          petLight.intensity = intensity;
+          stage.invalidate();
+        }
+        if (selected === 'coffee' && document.body.dataset.motion !== 'off' &&
+            ['bar', 'table', 'free'].includes(stage.location) && time >= nextSteamFrame) {
+          nextSteamFrame = time + 1 / 30;
           steam.children.forEach((particle, i) => {
             const phase = (time * 0.55 + i / 3) % 1;
             particle.position.set(Math.sin(phase * 4 + i) * 0.024, 0.12 + phase * 0.10, 0);
             particle.material.opacity = Math.sin(phase * Math.PI) * 0.10;
           });
+          stage.invalidate();
         }
       },
     };

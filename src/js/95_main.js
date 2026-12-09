@@ -185,6 +185,7 @@
     refresh(engine) {
       const eng = engine || this.engine;
       const hud = this.hud;
+      this.stage.invalidate();
       hud.setInfo({ pot: eng.pot(), street: eng.street, hand: eng.handNo, actor: eng.phase === 'betting' ? eng.toAct : -1, blinds: eng.blinds });
       this.view.env.updateDisplay(eng.handNo, eng.blinds, eng.pot());
       for (let i = 0; i < eng.players.length; i++) hud.updateSeat(i, this.seatData(i, null, eng));
@@ -646,17 +647,45 @@
         stage.applyView(stage.defaultView());
         view.env.update(0);
       } else game.showBar();
+      const graphics = $('graphics-status');
+      const glCanvas = stage.renderer.domElement;
+      let graphicsLost = false;
+      let restorePending = false;
+      let interruptCompile;
+      graphics.addEventListener('cancel', (event) => event.preventDefault());
+      glCanvas.addEventListener('webglcontextlost', (event) => {
+        event.preventDefault();
+        graphicsLost = true;
+        restorePending = false;
+        interruptCompile?.();
+        $('graphics-message').textContent = '正在等待图形恢复。当前牌局已暂停。';
+        if (!graphics.open) graphics.showModal();
+      });
+      glCanvas.addEventListener('webglcontextrestored', () => {
+        graphicsLost = false;
+        restorePending = true;
+        stage.invalidate(true);
+      });
       PK.timing.sceneMs = performance.now() - t0 - PK.timing.assetsMs;
       setStatus('预编译着色器…', 0.9);
       const tShader = performance.now();
       try {
-        if (stage.renderer.compileAsync) await stage.renderer.compileAsync(stage.scene, stage.renderCamera);
+        if (stage.renderer.compileAsync) {
+          const interrupted = new Promise((resolve) => { interruptCompile = resolve; });
+          await Promise.race([stage.renderer.compileAsync(stage.scene, stage.renderCamera), interrupted]);
+        }
       } catch (err) {
         errors.push('compileAsync: ' + String(err));
+      } finally {
+        interruptCompile = null;
       }
       PK.timing.shaderMs = performance.now() - tShader;
       // 首帧
-      stage.renderer.render(stage.scene, stage.renderCamera);
+      if (!graphicsLost && !restorePending) {
+        view.env.prepareFrame();
+        stage.renderer.render(stage.scene, stage.renderCamera);
+        stage.needsFrame = false;
+      }
       PK.firstFrameMs = performance.now();                       // 自页面导航开始的全程耗时（含 CDN 下载 three.js）
       PK.timing.firstFrameMs = PK.firstFrameMs;
       PK.timing.ownMs = PK.firstFrameMs - MODULE_START_MS;       // 页面自身耗时（模块开始执行 → 首帧）
@@ -665,18 +694,25 @@
       loading.classList.add('hidden');
       if (DEBUG) console.log('[poker] 首帧渲染耗时', Math.round(PK.firstFrameMs), 'ms');
 
-      // ---- 渲染循环：逻辑步进（tick）与渲染（render）分开
-      //      rAF 是正常的驱动源；标签页不可见时 rAF 不触发，由定时器兜底推进游戏时钟（动画会跳帧，流程不会卡死）。
+      // 高刷新率屏幕仍按最多 60 Hz 推进。后台保留游戏时钟，GPU 只在前台画面变化时工作。
+      const frameInterval = 1000 / 60;
       let last = performance.now();
-      let perfAcc = 0;
+      let nextTick = last;
+      let perfStart = last;
+      let perfFrames = 0;
       const anchor = new THREE.Vector3();
       const tick = (dt) => {
-        last = performance.now();
         if (stage.renderCamera === stage.camera) {
           stage.controls.update();
           stage.keepCameraInside();
         } else stage.updateWalkCamera(dt);
         view.update(dt);
+      };
+
+      const render = (force = false) => {
+        if (document.hidden || graphicsLost || restorePending || (!force && !stage.needsFrame)) return;
+        view.env.prepareFrame();
+        stage.camera.updateMatrixWorld();
         for (let i = 0; i < seats.length; i++) {
           const el = hud.seatEls[i];
           if (i === HERO) continue;                   // 玩家自己的名牌固定在界面角落，不随 3D 投影
@@ -685,39 +721,66 @@
           if (vis) hud.placeSeat(i, ((anchor.x + 1) / 2) * stage.width, ((1 - anchor.y) / 2) * stage.height, view.layout.labelMode(i));
           el.style.opacity = vis ? '1' : '0';
         }
-        if (DEBUG) {
-          perfAcc += dt;
-          if (perfAcc > 0.5) {
-            perfAcc = 0;
-            const info = stage.renderer.info.render;
-            hud.setPerf(`${Math.round(1 / Math.max(dt, 1e-3))} fps · draw calls ${info.calls} · 三角面 ${info.triangles.toLocaleString('en-US')} · 首帧 ${Math.round(PK.firstFrameMs)} ms`);
+        stage.renderer.render(stage.scene, stage.renderCamera);
+        stage.needsFrame = false;
+        perfFrames++;
+      };
+
+      const frame = (now) => {
+        requestAnimationFrame(frame);
+        if (document.hidden || graphicsLost || now + .35 < nextTick) return;
+        if (now - nextTick >= frameInterval) nextTick = now;
+        nextTick += frameInterval;
+        if (restorePending) {
+          restorePending = false;
+          try {
+            stage.rebuildReflection();
+            render(true);
+            graphics.close();
+            hud.toast('3D 画面已恢复', 2000);
+          } catch (err) {
+            graphicsLost = true;
+            errors.push('graphics restore: ' + String(err));
+            $('graphics-message').textContent = '3D 画面恢复失败。可重新打开游戏页面。';
           }
+          last = now;
+          return;
+        }
+        const dt = Math.min(.05, Math.max(0, (now - last) / 1000));
+        last = now;
+        tick(dt);
+        render();
+        if (DEBUG && now - perfStart >= 500) {
+          const info = stage.renderer.info.render;
+          const fps = Math.round(perfFrames * 1000 / (now - perfStart));
+          hud.setPerf(`${fps} fps · draw calls ${info.calls} · 三角面 ${info.triangles.toLocaleString('en-US')} · 首帧 ${Math.round(PK.firstFrameMs)} ms`);
+          perfStart = now;
+          perfFrames = 0;
         }
       };
-      const render = () => stage.renderer.render(stage.scene, stage.renderCamera);
-      const frame = (now) => {
-        tick(Math.min(0.05, Math.max(0, (now - last) / 1000)));
-        render();
-        requestAnimationFrame(frame);
-      };
       requestAnimationFrame(frame);
+      document.addEventListener('visibilitychange', () => {
+        last = nextTick = performance.now();
+        stage.invalidate();
+      });
       setInterval(() => {
         const now = performance.now();
-        if (now - last > 250) {                      // rAF 已经停摆（标签页在后台）
+        if (document.hidden && game.sessionActive && !graphicsLost && !restorePending && now - last > 250) {
           tick(Math.min(1.0, (now - last) / 1000));
-          render();
+          last = now;
         }
       }, 100);
 
       /** 测试钩子：按 60Hz 步进游戏时钟 seconds 秒，然后渲染一帧。返回游戏时钟。 */
       PK.step = async (seconds) => {
+        if (graphicsLost || restorePending) return view.clock;
         const n = Math.max(1, Math.round(seconds * 60));
         const dt = seconds / n;
         for (let i = 0; i < n; i++) {
           tick(dt);
           if (i % 3 === 0) await null;              // 让出微任务队列，使游戏循环里的 await 得以继续
         }
-        render();
+        render(true);
         return view.clock;
       };
 

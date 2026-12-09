@@ -408,6 +408,11 @@ body[data-motion="off"] *, body[data-motion="off"] *::before { animation-duratio
 
 #lounge { width: min(540px, calc(100% - 24px)); max-height: min(84dvh, 750px); margin: auto; padding: 0; background: #2a211a; border: 1px solid #70533e; color: var(--text); border-radius: 14px; box-shadow: 0 25px 90px #100c09b0; }
 #lounge::backdrop { background: #110e0bb8; }
+#graphics-status { width: min(390px, calc(100% - 32px)); padding: 20px 24px; color: var(--text);
+  background: #292116; border: 1px solid var(--gold-dim); border-radius: 12px; }
+#graphics-status h2 { margin: 0; font: 600 19px var(--sans); color: var(--gold-2); }
+#graphics-status p { margin: 10px 0 0; line-height: 1.6; }
+#graphics-status::backdrop { background: #110c07c9; }
 .lounge-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; background: #34271e; position: sticky; top: 0; z-index: 1; border-bottom: 1px solid var(--gold-dim); }
 .lounge-head h2 { margin: 0; color: var(--gold-2); font: 700 24px/1.2 var(--serif); }
 #lounge-body { padding: 15px 20px 22px; font-size: 14px; line-height: 1.55; }
@@ -643,6 +648,10 @@ body[data-session="bar"] #info .brand { border: 0; padding-right: 0; }
 <dialog id="lounge" aria-labelledby="lounge-title">
   <div class="lounge-head"><h2 id="lounge-title"></h2><button type="button" id="lounge-close" aria-label="关闭">×</button></div>
   <div id="lounge-body"></div>
+</dialog>
+<dialog id="graphics-status" aria-labelledby="graphics-title" aria-describedby="graphics-message">
+  <h2 id="graphics-title">3D 画面暂时中断</h2>
+  <p id="graphics-message">正在等待图形恢复。当前牌局已暂停。</p>
 </dialog>
 <template id="table-settings">
   <form class="table-form">
@@ -2131,7 +2140,7 @@ PK.randomSeed = () => (Math.random() * 4294967296) >>> 0;
   PK.Layout.SLOT = SLOT;
 })(globalThis.PK);
 
-// ---- 50_scene.js (495 行) ----
+// ---- 50_scene.js (532 行) ----
 'use strict';
 // 50_scene.js —— 渲染器 / 相机 / 三点布光 / 地面 / 赌桌与座椅
 (function (PK) {
@@ -2145,6 +2154,7 @@ PK.randomSeed = () => (Math.random() * 4294967296) >>> 0;
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     renderer.shadowMap.enabled = true;
+    renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 0.93;
@@ -2171,13 +2181,32 @@ PK.randomSeed = () => (Math.random() * 4294967296) >>> 0;
       renderer, scene, camera, controls, renderCamera: camera,
       aspect: 1, portrait: false, width: 1, height: 1,
       fly: null, overhead: false, location: 'table', lobbyViews: {}, cameraRoom: 'standard',
+      needsFrame: true,
     };
+    stage.invalidate = (shadows = false) => {
+      stage.needsFrame = true;
+      if (shadows) renderer.shadowMap.needsUpdate = true;
+    };
+    controls.addEventListener('change', () => stage.invalidate());
 
-    // 环境反射（程序生成的房间环境，不含任何外部资源）
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    // 反射贴图由 GPU 生成。上下文恢复后需要重新生成其像素。
     scene.environmentIntensity = 0.27;
-    pmrem.dispose();
+    let reflection;
+    stage.rebuildReflection = () => {
+      const generator = new THREE.PMREMGenerator(renderer);
+      const room = new RoomEnvironment();
+      try {
+        const next = generator.fromScene(room, 0.04);
+        reflection?.dispose();
+        reflection = next;
+        scene.environment = next.texture;
+      } finally {
+        room.dispose();
+        generator.dispose();
+      }
+      stage.invalidate(true);
+    };
+    stage.rebuildReflection();
 
     const roomMin = new THREE.Vector3();
     const roomMax = new THREE.Vector3();
@@ -2207,6 +2236,7 @@ PK.randomSeed = () => (Math.random() * 4294967296) >>> 0;
       camera.fov = stage.overhead ? 54 : stage.portrait ? 46 : (stage.cameraRoom === 'vip' ? 44 : 38);
       camera.updateProjectionMatrix();
       stage.resizeTavernCamera?.();
+      stage.invalidate();
     };
 
     stage.readView = () => {
@@ -2249,6 +2279,7 @@ PK.randomSeed = () => (Math.random() * 4294967296) >>> 0;
       }
       controls.update();
       stage.keepCameraInside();
+      stage.invalidate();
     };
 
     /** 相机飞行：球坐标插值 + 目标点插值。duration 秒；返回 Promise。 */
@@ -2482,6 +2513,7 @@ PK.randomSeed = () => (Math.random() * 4294967296) >>> 0;
     let activeRoom = 'standard';
     let petAction = 0;
     let time = 0;
+    let nextSteamFrame = 0;
     const displays = {};
     const slate = document.createElement('canvas');
     slate.width = 480;
@@ -2555,6 +2587,7 @@ PK.randomSeed = () => (Math.random() * 4294967296) >>> 0;
           placeDrink(currentLayout);
           placeStand(currentLayout);
         }
+        stage.invalidate(true);
       },
       relayout(layout) {
         currentLayout = layout;
@@ -2570,12 +2603,14 @@ PK.randomSeed = () => (Math.random() * 4294967296) >>> 0;
         for (const mesh of chairs) mesh.visible = onTable;
         placeDrink(layout);
         placeStand(layout);
+        stage.invalidate(true);
       },
       setDrink(id) {
         selected = id;
         Object.entries(cups).forEach(([key, obj]) => { obj.visible = id === key; });
         coaster.visible = !!id;
         steam.visible = id === 'coffee';
+        stage.invalidate();
       },
       updateDisplay(hand, blinds, pot) {
         const state = [activeRoom, hand, blinds.sb, blinds.bb, pot].join('/');
@@ -2595,30 +2630,41 @@ PK.randomSeed = () => (Math.random() * 4294967296) >>> 0;
         ink.font = '22px Georgia, serif';
         ink.fillText(`HAND ${hand}    /    BLINDS ${PK.formatNum(blinds.sb)}–${PK.formatNum(blinds.bb)}`, 27, 131);
         slateMap.needsUpdate = true;
+        stage.invalidate();
       },
       setKeepsake(id) {
         displayCoaster.visible = true;
         const colors = { champion: 0xe7ad62, tournament: 0xb69362, practice: 0x876b56, note: 0x739379, drink: 0xb67443 };
         displayCoaster.traverse((o) => { if (o.isMesh) o.material.color.setHex(colors[id] || colors.drink); });
+        stage.invalidate();
       },
-      inspectPet() { petAction = 1.7; },
-      movePet() { byBar = !byBar; placeStand(currentLayout); petAction = 1.7; },
-      update(dt) {
-        time += dt;
+      inspectPet() { petAction = 1.7; stage.invalidate(); },
+      movePet() { byBar = !byBar; placeStand(currentLayout); this.inspectPet(); },
+      prepareFrame() {
         if (onTable && activeRoom === 'standard') {
           // A tighter room-sized box avoids drawing furnishings outside the main table's view.
           stage.camera.updateMatrixWorld();
           frustum.setFromProjectionMatrix(clipMatrix.multiplyMatrices(stage.camera.projectionMatrix, stage.camera.matrixWorldInverse));
           for (const { node, bounds } of peripheral) node.visible = frustum.intersectsBox(bounds);
         }
+      },
+      update(dt) {
+        time += dt;
         if (petAction > 0) petAction = Math.max(0, petAction - dt);
-        petLight.intensity = 0.34 + 0.5 * Math.min(petAction, 1);
-        if (selected === 'coffee' && document.body.dataset.motion !== 'off') {
+        const intensity = .34 + .5 * Math.min(petAction, 1);
+        if (petLight.intensity !== intensity) {
+          petLight.intensity = intensity;
+          stage.invalidate();
+        }
+        if (selected === 'coffee' && document.body.dataset.motion !== 'off' &&
+            ['bar', 'table', 'free'].includes(stage.location) && time >= nextSteamFrame) {
+          nextSteamFrame = time + 1 / 30;
           steam.children.forEach((particle, i) => {
             const phase = (time * 0.55 + i / 3) % 1;
             particle.position.set(Math.sin(phase * 4 + i) * 0.024, 0.12 + phase * 0.10, 0);
             particle.material.opacity = Math.sin(phase * Math.PI) * 0.10;
           });
+          stage.invalidate();
         }
       },
     };
@@ -2627,7 +2673,7 @@ PK.randomSeed = () => (Math.random() * 4294967296) >>> 0;
   };
 })(globalThis.PK);
 
-// ---- 52_camera.js (113 行) ----
+// ---- 52_camera.js (123 行) ----
 'use strict';
 
 (function (PK) {
@@ -2650,7 +2696,10 @@ PK.randomSeed = () => (Math.random() * 4294967296) >>> 0;
         Math.hypot(Math.max(left - x, 0, x - right), Math.max(top - z, 0, z - bottom)) < radius);
     }
 
-    function aim() { free.quaternion.setFromEuler(angles); }
+    function aim() {
+      free.quaternion.setFromEuler(angles);
+      stage.invalidate();
+    }
 
     stage.resetWalkCamera = () => {
       free.position.set(walk.spawn[0], 1.65, walk.spawn[1]);
@@ -2682,6 +2731,7 @@ PK.randomSeed = () => (Math.random() * 4294967296) >>> 0;
       }
       stage.controls.enabled = name === 'table';
       stage.resizeTavernCamera();
+      stage.invalidate();
     };
 
     stage.resizeTavernCamera = () => {
@@ -2708,8 +2758,14 @@ PK.randomSeed = () => (Math.random() * 4294967296) >>> 0;
       const dx = (side * Math.cos(angles.y) - forward * Math.sin(angles.y)) * distance;
       const dz = (-forward * Math.cos(angles.y) - side * Math.sin(angles.y)) * distance;
       const p = free.position;
-      if (passable(p.x + dx, p.z)) p.x += dx;
-      if (passable(p.x, p.z + dz)) p.z += dz;
+      if (dx && passable(p.x + dx, p.z)) {
+        p.x += dx;
+        stage.invalidate();
+      }
+      if (dz && passable(p.x, p.z + dz)) {
+        p.z += dz;
+        stage.invalidate();
+      }
     };
 
     window.addEventListener('keydown', (event) => {
@@ -2741,7 +2797,7 @@ PK.randomSeed = () => (Math.random() * 4294967296) >>> 0;
   };
 })(globalThis.PK);
 
-// ---- 60_chips.js (419 行) ----
+// ---- 60_chips.js (439 行) ----
 'use strict';
 // 60_chips.js —— 筹码的"实物账本"与 InstancedMesh 渲染
 //
@@ -2786,6 +2842,7 @@ PK.randomSeed = () => (Math.random() * 4294967296) >>> 0;
       this.flights = [];
       this.pulses = {};
       this.seq = 0;
+      this.matricesDirty = false;
     }
 
     seatZone(seat) { return 'seat' + seat; }
@@ -2800,6 +2857,7 @@ PK.randomSeed = () => (Math.random() * 4294967296) >>> 0;
       };
       list.push(chip);
       this.meshes[denom].count = list.length;
+      this.matricesDirty = true;
       return chip;
     }
 
@@ -2810,12 +2868,14 @@ PK.randomSeed = () => (Math.random() * 4294967296) >>> 0;
       const last = list.pop();
       if (last !== chip) list[i] = last;
       this.meshes[chip.denom].count = list.length;
+      this.matricesDirty = true;
     }
 
     snap(chip) {
       chip.cur.copy(chip.target);
       chip.quat.copy(chip.targetQuat);
       chip.flight = null;
+      this.matricesDirty = true;
     }
 
     // ------------------------------------------------------------ 堆与摆放
@@ -3107,6 +3167,7 @@ PK.randomSeed = () => (Math.random() * 4294967296) >>> 0;
         chip.cur.lerpVectors(f.from, chip.target, e);
         chip.cur.y += Math.sin(Math.PI * p) * f.arc;
         chip.quat.slerpQuaternions(f.q0, chip.targetQuat, e);
+        this.matricesDirty = true;
         if (f.spin) {
           _spin.setFromAxisAngle(UP, (1 - e) * f.spin);
           chip.quat.premultiply(_spin);
@@ -3128,24 +3189,37 @@ PK.randomSeed = () => (Math.random() * 4294967296) >>> 0;
             if (chip.cur.distanceToSquared(chip.target) > 1e-10) {
               chip.cur.lerp(chip.target, k);
               if (chip.cur.distanceToSquared(chip.target) < 1e-10) chip.cur.copy(chip.target);
+              this.matricesDirty = true;
             }
-            if (!chip.quat.equals(chip.targetQuat)) chip.quat.slerp(chip.targetQuat, k);
+            if (!chip.quat.equals(chip.targetQuat)) {
+              if (Math.abs(chip.quat.dot(chip.targetQuat)) > 1 - 1e-10) chip.quat.copy(chip.targetQuat);
+              else chip.quat.slerp(chip.targetQuat, k);
+              this.matricesDirty = true;
+            }
           }
-          if (chip.pop > 0) chip.pop = Math.max(0, chip.pop - dt * 5);
+          if (chip.pop > 0) {
+            chip.pop = Math.max(0, chip.pop - dt * 5);
+            this.matricesDirty = true;
+          }
         }
       }
       for (const key of Object.keys(this.pulses)) {
         const pu = this.pulses[key];
         pu.t += dt / pu.dur * this.speed;
         if (pu.t >= 1) delete this.pulses[key];
+        this.matricesDirty = true;
       }
+      if (!this.matricesDirty) return false;
       this.writeMatrices();
+      this.matricesDirty = false;
+      return true;
     }
 
     writeMatrices() {
       for (const d of PK.DENOMS) {
         const mesh = this.meshes[d];
         const list = this.lists[d];
+        if (!list.length) continue;
         for (let i = 0; i < list.length; i++) {
           const chip = list[i];
           let sc = 1 - 0.45 * chip.pop;
@@ -3155,13 +3229,15 @@ PK.randomSeed = () => (Math.random() * 4294967296) >>> 0;
           _m.compose(chip.cur, chip.quat, _s);
           mesh.setMatrixAt(i, _m);
         }
+        mesh.instanceMatrix.clearUpdateRanges();
+        mesh.instanceMatrix.addUpdateRange(0, list.length * 16);
         mesh.instanceMatrix.needsUpdate = true;
       }
     }
   };
 })(globalThis.PK);
 
-// ---- 70_cards.js (447 行) ----
+// ---- 70_cards.js (451 行) ----
 'use strict';
 // 70_cards.js —— 扑克牌：正面 Canvas 贴图 + Blender 牌背实例 + 发牌 / 翻面 / 收牌动画
 //
@@ -3367,6 +3443,7 @@ PK.randomSeed = () => (Math.random() * 4294967296) >>> 0;
     }
 
     snap(r) {
+      this.matricesDirty = true;
       r.yaw = r.rest.yaw;
       r.cur.copy(this.restVec(r));
       this.restQuat(r, r.quat);
@@ -3563,6 +3640,7 @@ PK.randomSeed = () => (Math.random() * 4294967296) >>> 0;
 
     // ------------------------------------------------------------ 每帧
     update(dt) {
+      if (!this.matricesDirty && !this.tweens.length) return false;
       for (let i = this.tweens.length - 1; i >= 0; i--) {
         const tw = this.tweens[i];
         tw.t += dt / tw.dur;
@@ -3587,6 +3665,7 @@ PK.randomSeed = () => (Math.random() * 4294967296) >>> 0;
         }
       }
       this.writeMatrices();
+      return true;
     }
 
     writeMatrices() {
@@ -3605,11 +3684,12 @@ PK.randomSeed = () => (Math.random() * 4294967296) >>> 0;
         }
       }
       this.body.instanceMatrix.needsUpdate = true;
+      this.matricesDirty = false;
     }
   };
 })(globalThis.PK);
 
-// ---- 80_view.js (509 行) ----
+// ---- 80_view.js (516 行) ----
 'use strict';
 // 80_view.js —— 视图编排：把引擎事件翻译成 3D 动画序列
 //
@@ -3943,12 +4023,14 @@ PK.randomSeed = () => (Math.random() * 4294967296) >>> 0;
       this.clearHighlights();
       if (this.reduceMotion) this.cards.resetDeck();
       else await this.cards.collectAll();
+      this.stage.invalidate(true);
       const leftover = this.chips.totalOf('pot');
       if (leftover !== 0) throw new Error('本手结束时底池仍有筹码: ' + leftover);
     }
 
     // ------------------------------------------------------------ 钮与高亮
     placeButton(key, seat, animate) {
+      this.stage.invalidate();
       const mesh = this.buttons[key];
       if (seat < 0) {
         mesh.visible = false;
@@ -3996,11 +4078,12 @@ PK.randomSeed = () => (Math.random() * 4294967296) >>> 0;
       mesh.rotation.y = slot.yaw;
       mesh.renderOrder = 3;
       this.scene.add(mesh);
-      this.highlightGeoms.push({ mesh, slotId, target: 0.95 });
+      this.highlightGeoms.push({ mesh, slotId, elapsed: 0, target: 0.95 });
       this.cards.lift(slotId, 0.006);
     }
 
     clearHighlights() {
+      if (this.highlightGeoms.length) this.stage.invalidate();
       for (const h of this.highlightGeoms) {
         this.scene.remove(h.mesh);
         h.mesh.material.dispose();
@@ -4064,6 +4147,7 @@ PK.randomSeed = () => (Math.random() * 4294967296) >>> 0;
     update(dt) {
       this.clock += dt;
       this.env.update(dt);
+      if (this.rings.length || this.flyTweens.length) this.stage.invalidate();
       for (let i = this.rings.length - 1; i >= 0; i--) {
         const ring = this.rings[i];
         ring.elapsed += dt;
@@ -4090,12 +4174,15 @@ PK.randomSeed = () => (Math.random() * 4294967296) >>> 0;
         if (this.flyTweens[i].step(dt)) this.flyTweens.splice(i, 1);
       }
       for (const h of this.highlightGeoms) {
-        const m = h.mesh.material;
-        // 淡入后缓慢呼吸，让"最佳五张"一眼可辨
-        m.opacity = Math.min(h.target, m.opacity + dt * 2.5) * (0.78 + 0.22 * Math.sin(this.clock * 5));
+        const duration = 1.5;
+        if (h.elapsed >= duration) continue;
+        h.elapsed = Math.min(duration, h.elapsed + dt);
+        const pulse = Math.sin(h.elapsed * Math.PI * 4) * (1 - h.elapsed / duration);
+        h.mesh.material.opacity = Math.min(1, h.elapsed / .24) * h.target * (.84 + .16 * pulse);
+        this.stage.invalidate();
       }
       if (this.stage.fly) this.stage.fly.step(dt);
-      this.chips.update(dt);
+      if (this.chips.update(dt)) this.stage.invalidate(true);
       const shot = this.shove;
       if (shot?.following) {
         shot.center.set(0, 0, 0);
@@ -4112,7 +4199,7 @@ PK.randomSeed = () => (Math.random() * 4294967296) >>> 0;
         shot.view.zoom = 1.29 + .16 * (shot.impactAt === undefined ? PK.shoveProgress(amount) : 1) + .13 * bump;
         this.stage.applyView(shot.view);
       }
-      this.cards.update(dt);
+      if (this.cards.update(dt)) this.stage.invalidate(true);
     }
   };
 
@@ -5276,7 +5363,7 @@ PK.randomSeed = () => (Math.random() * 4294967296) >>> 0;
   };
 })(globalThis.PK);
 
-// ---- 95_main.js (739 行) ----
+// ---- 95_main.js (802 行) ----
 'use strict';
 // 95_main.js —— 启动加载、对局流程、回放控制、渲染循环、自动化测试钩子
 (function (PK) {
@@ -5464,6 +5551,7 @@ PK.randomSeed = () => (Math.random() * 4294967296) >>> 0;
     refresh(engine) {
       const eng = engine || this.engine;
       const hud = this.hud;
+      this.stage.invalidate();
       hud.setInfo({ pot: eng.pot(), street: eng.street, hand: eng.handNo, actor: eng.phase === 'betting' ? eng.toAct : -1, blinds: eng.blinds });
       this.view.env.updateDisplay(eng.handNo, eng.blinds, eng.pot());
       for (let i = 0; i < eng.players.length; i++) hud.updateSeat(i, this.seatData(i, null, eng));
@@ -5925,17 +6013,45 @@ PK.randomSeed = () => (Math.random() * 4294967296) >>> 0;
         stage.applyView(stage.defaultView());
         view.env.update(0);
       } else game.showBar();
+      const graphics = $('graphics-status');
+      const glCanvas = stage.renderer.domElement;
+      let graphicsLost = false;
+      let restorePending = false;
+      let interruptCompile;
+      graphics.addEventListener('cancel', (event) => event.preventDefault());
+      glCanvas.addEventListener('webglcontextlost', (event) => {
+        event.preventDefault();
+        graphicsLost = true;
+        restorePending = false;
+        interruptCompile?.();
+        $('graphics-message').textContent = '正在等待图形恢复。当前牌局已暂停。';
+        if (!graphics.open) graphics.showModal();
+      });
+      glCanvas.addEventListener('webglcontextrestored', () => {
+        graphicsLost = false;
+        restorePending = true;
+        stage.invalidate(true);
+      });
       PK.timing.sceneMs = performance.now() - t0 - PK.timing.assetsMs;
       setStatus('预编译着色器…', 0.9);
       const tShader = performance.now();
       try {
-        if (stage.renderer.compileAsync) await stage.renderer.compileAsync(stage.scene, stage.renderCamera);
+        if (stage.renderer.compileAsync) {
+          const interrupted = new Promise((resolve) => { interruptCompile = resolve; });
+          await Promise.race([stage.renderer.compileAsync(stage.scene, stage.renderCamera), interrupted]);
+        }
       } catch (err) {
         errors.push('compileAsync: ' + String(err));
+      } finally {
+        interruptCompile = null;
       }
       PK.timing.shaderMs = performance.now() - tShader;
       // 首帧
-      stage.renderer.render(stage.scene, stage.renderCamera);
+      if (!graphicsLost && !restorePending) {
+        view.env.prepareFrame();
+        stage.renderer.render(stage.scene, stage.renderCamera);
+        stage.needsFrame = false;
+      }
       PK.firstFrameMs = performance.now();                       // 自页面导航开始的全程耗时（含 CDN 下载 three.js）
       PK.timing.firstFrameMs = PK.firstFrameMs;
       PK.timing.ownMs = PK.firstFrameMs - MODULE_START_MS;       // 页面自身耗时（模块开始执行 → 首帧）
@@ -5944,18 +6060,25 @@ PK.randomSeed = () => (Math.random() * 4294967296) >>> 0;
       loading.classList.add('hidden');
       if (DEBUG) console.log('[poker] 首帧渲染耗时', Math.round(PK.firstFrameMs), 'ms');
 
-      // ---- 渲染循环：逻辑步进（tick）与渲染（render）分开
-      //      rAF 是正常的驱动源；标签页不可见时 rAF 不触发，由定时器兜底推进游戏时钟（动画会跳帧，流程不会卡死）。
+      // 高刷新率屏幕仍按最多 60 Hz 推进。后台保留游戏时钟，GPU 只在前台画面变化时工作。
+      const frameInterval = 1000 / 60;
       let last = performance.now();
-      let perfAcc = 0;
+      let nextTick = last;
+      let perfStart = last;
+      let perfFrames = 0;
       const anchor = new THREE.Vector3();
       const tick = (dt) => {
-        last = performance.now();
         if (stage.renderCamera === stage.camera) {
           stage.controls.update();
           stage.keepCameraInside();
         } else stage.updateWalkCamera(dt);
         view.update(dt);
+      };
+
+      const render = (force = false) => {
+        if (document.hidden || graphicsLost || restorePending || (!force && !stage.needsFrame)) return;
+        view.env.prepareFrame();
+        stage.camera.updateMatrixWorld();
         for (let i = 0; i < seats.length; i++) {
           const el = hud.seatEls[i];
           if (i === HERO) continue;                   // 玩家自己的名牌固定在界面角落，不随 3D 投影
@@ -5964,39 +6087,66 @@ PK.randomSeed = () => (Math.random() * 4294967296) >>> 0;
           if (vis) hud.placeSeat(i, ((anchor.x + 1) / 2) * stage.width, ((1 - anchor.y) / 2) * stage.height, view.layout.labelMode(i));
           el.style.opacity = vis ? '1' : '0';
         }
-        if (DEBUG) {
-          perfAcc += dt;
-          if (perfAcc > 0.5) {
-            perfAcc = 0;
-            const info = stage.renderer.info.render;
-            hud.setPerf(`${Math.round(1 / Math.max(dt, 1e-3))} fps · draw calls ${info.calls} · 三角面 ${info.triangles.toLocaleString('en-US')} · 首帧 ${Math.round(PK.firstFrameMs)} ms`);
+        stage.renderer.render(stage.scene, stage.renderCamera);
+        stage.needsFrame = false;
+        perfFrames++;
+      };
+
+      const frame = (now) => {
+        requestAnimationFrame(frame);
+        if (document.hidden || graphicsLost || now + .35 < nextTick) return;
+        if (now - nextTick >= frameInterval) nextTick = now;
+        nextTick += frameInterval;
+        if (restorePending) {
+          restorePending = false;
+          try {
+            stage.rebuildReflection();
+            render(true);
+            graphics.close();
+            hud.toast('3D 画面已恢复', 2000);
+          } catch (err) {
+            graphicsLost = true;
+            errors.push('graphics restore: ' + String(err));
+            $('graphics-message').textContent = '3D 画面恢复失败。可重新打开游戏页面。';
           }
+          last = now;
+          return;
+        }
+        const dt = Math.min(.05, Math.max(0, (now - last) / 1000));
+        last = now;
+        tick(dt);
+        render();
+        if (DEBUG && now - perfStart >= 500) {
+          const info = stage.renderer.info.render;
+          const fps = Math.round(perfFrames * 1000 / (now - perfStart));
+          hud.setPerf(`${fps} fps · draw calls ${info.calls} · 三角面 ${info.triangles.toLocaleString('en-US')} · 首帧 ${Math.round(PK.firstFrameMs)} ms`);
+          perfStart = now;
+          perfFrames = 0;
         }
       };
-      const render = () => stage.renderer.render(stage.scene, stage.renderCamera);
-      const frame = (now) => {
-        tick(Math.min(0.05, Math.max(0, (now - last) / 1000)));
-        render();
-        requestAnimationFrame(frame);
-      };
       requestAnimationFrame(frame);
+      document.addEventListener('visibilitychange', () => {
+        last = nextTick = performance.now();
+        stage.invalidate();
+      });
       setInterval(() => {
         const now = performance.now();
-        if (now - last > 250) {                      // rAF 已经停摆（标签页在后台）
+        if (document.hidden && game.sessionActive && !graphicsLost && !restorePending && now - last > 250) {
           tick(Math.min(1.0, (now - last) / 1000));
-          render();
+          last = now;
         }
       }, 100);
 
       /** 测试钩子：按 60Hz 步进游戏时钟 seconds 秒，然后渲染一帧。返回游戏时钟。 */
       PK.step = async (seconds) => {
+        if (graphicsLost || restorePending) return view.clock;
         const n = Math.max(1, Math.round(seconds * 60));
         const dt = seconds / n;
         for (let i = 0; i < n; i++) {
           tick(dt);
           if (i % 3 === 0) await null;              // 让出微任务队列，使游戏循环里的 await 得以继续
         }
-        render();
+        render(true);
         return view.clock;
       };
 

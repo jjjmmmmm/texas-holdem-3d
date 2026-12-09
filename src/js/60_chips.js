@@ -42,6 +42,7 @@
       this.flights = [];
       this.pulses = {};
       this.seq = 0;
+      this.matricesDirty = false;
     }
 
     seatZone(seat) { return 'seat' + seat; }
@@ -56,6 +57,7 @@
       };
       list.push(chip);
       this.meshes[denom].count = list.length;
+      this.matricesDirty = true;
       return chip;
     }
 
@@ -66,12 +68,14 @@
       const last = list.pop();
       if (last !== chip) list[i] = last;
       this.meshes[chip.denom].count = list.length;
+      this.matricesDirty = true;
     }
 
     snap(chip) {
       chip.cur.copy(chip.target);
       chip.quat.copy(chip.targetQuat);
       chip.flight = null;
+      this.matricesDirty = true;
     }
 
     // ------------------------------------------------------------ 堆与摆放
@@ -363,6 +367,7 @@
         chip.cur.lerpVectors(f.from, chip.target, e);
         chip.cur.y += Math.sin(Math.PI * p) * f.arc;
         chip.quat.slerpQuaternions(f.q0, chip.targetQuat, e);
+        this.matricesDirty = true;
         if (f.spin) {
           _spin.setFromAxisAngle(UP, (1 - e) * f.spin);
           chip.quat.premultiply(_spin);
@@ -384,24 +389,37 @@
             if (chip.cur.distanceToSquared(chip.target) > 1e-10) {
               chip.cur.lerp(chip.target, k);
               if (chip.cur.distanceToSquared(chip.target) < 1e-10) chip.cur.copy(chip.target);
+              this.matricesDirty = true;
             }
-            if (!chip.quat.equals(chip.targetQuat)) chip.quat.slerp(chip.targetQuat, k);
+            if (!chip.quat.equals(chip.targetQuat)) {
+              if (Math.abs(chip.quat.dot(chip.targetQuat)) > 1 - 1e-10) chip.quat.copy(chip.targetQuat);
+              else chip.quat.slerp(chip.targetQuat, k);
+              this.matricesDirty = true;
+            }
           }
-          if (chip.pop > 0) chip.pop = Math.max(0, chip.pop - dt * 5);
+          if (chip.pop > 0) {
+            chip.pop = Math.max(0, chip.pop - dt * 5);
+            this.matricesDirty = true;
+          }
         }
       }
       for (const key of Object.keys(this.pulses)) {
         const pu = this.pulses[key];
         pu.t += dt / pu.dur * this.speed;
         if (pu.t >= 1) delete this.pulses[key];
+        this.matricesDirty = true;
       }
+      if (!this.matricesDirty) return false;
       this.writeMatrices();
+      this.matricesDirty = false;
+      return true;
     }
 
     writeMatrices() {
       for (const d of PK.DENOMS) {
         const mesh = this.meshes[d];
         const list = this.lists[d];
+        if (!list.length) continue;
         for (let i = 0; i < list.length; i++) {
           const chip = list[i];
           let sc = 1 - 0.45 * chip.pop;
@@ -411,6 +429,8 @@
           _m.compose(chip.cur, chip.quat, _s);
           mesh.setMatrixAt(i, _m);
         }
+        mesh.instanceMatrix.clearUpdateRanges();
+        mesh.instanceMatrix.addUpdateRange(0, list.length * 16);
         mesh.instanceMatrix.needsUpdate = true;
       }
     }

@@ -331,12 +331,14 @@
       this.clearHighlights();
       if (this.reduceMotion) this.cards.resetDeck();
       else await this.cards.collectAll();
+      this.stage.invalidate(true);
       const leftover = this.chips.totalOf('pot');
       if (leftover !== 0) throw new Error('本手结束时底池仍有筹码: ' + leftover);
     }
 
     // ------------------------------------------------------------ 钮与高亮
     placeButton(key, seat, animate) {
+      this.stage.invalidate();
       const mesh = this.buttons[key];
       if (seat < 0) {
         mesh.visible = false;
@@ -384,11 +386,12 @@
       mesh.rotation.y = slot.yaw;
       mesh.renderOrder = 3;
       this.scene.add(mesh);
-      this.highlightGeoms.push({ mesh, slotId, target: 0.95 });
+      this.highlightGeoms.push({ mesh, slotId, elapsed: 0, target: 0.95 });
       this.cards.lift(slotId, 0.006);
     }
 
     clearHighlights() {
+      if (this.highlightGeoms.length) this.stage.invalidate();
       for (const h of this.highlightGeoms) {
         this.scene.remove(h.mesh);
         h.mesh.material.dispose();
@@ -452,6 +455,7 @@
     update(dt) {
       this.clock += dt;
       this.env.update(dt);
+      if (this.rings.length || this.flyTweens.length) this.stage.invalidate();
       for (let i = this.rings.length - 1; i >= 0; i--) {
         const ring = this.rings[i];
         ring.elapsed += dt;
@@ -478,12 +482,15 @@
         if (this.flyTweens[i].step(dt)) this.flyTweens.splice(i, 1);
       }
       for (const h of this.highlightGeoms) {
-        const m = h.mesh.material;
-        // 淡入后缓慢呼吸，让"最佳五张"一眼可辨
-        m.opacity = Math.min(h.target, m.opacity + dt * 2.5) * (0.78 + 0.22 * Math.sin(this.clock * 5));
+        const duration = 1.5;
+        if (h.elapsed >= duration) continue;
+        h.elapsed = Math.min(duration, h.elapsed + dt);
+        const pulse = Math.sin(h.elapsed * Math.PI * 4) * (1 - h.elapsed / duration);
+        h.mesh.material.opacity = Math.min(1, h.elapsed / .24) * h.target * (.84 + .16 * pulse);
+        this.stage.invalidate();
       }
       if (this.stage.fly) this.stage.fly.step(dt);
-      this.chips.update(dt);
+      if (this.chips.update(dt)) this.stage.invalidate(true);
       const shot = this.shove;
       if (shot?.following) {
         shot.center.set(0, 0, 0);
@@ -500,7 +507,7 @@
         shot.view.zoom = 1.29 + .16 * (shot.impactAt === undefined ? PK.shoveProgress(amount) : 1) + .13 * bump;
         this.stage.applyView(shot.view);
       }
-      this.cards.update(dt);
+      if (this.cards.update(dt)) this.stage.invalidate(true);
     }
   };
 
