@@ -8,7 +8,7 @@
   const CW = 512;
   const CH = 716;                // 牌面的"逻辑"尺寸（宽 : 高 = 2.5 : 3.5），所有绘制坐标都按它来
   const TEX_H = 1024;            // 画布实际高度取 2 的幂：非 2 的幂纹理在开启 mipmap 时，部分渲染后端会严重模糊
-  const RED = '#b8121f';
+  const RED = '#a00f21';
   const BLACK = '#111118';
   const PAPER = '#f3f0e6';
   const SERIF = 'Georgia, "Times New Roman", "Songti SC", "Noto Serif SC", serif';
@@ -19,19 +19,6 @@
   const _m = new THREE.Matrix4();
   const _zero = new THREE.Vector3(0, 0, 0);
   const _one = new THREE.Vector3(1, 1, 1);
-
-  // 2..10 的点数排布（归一化位置；第三项为 1 表示下半张的倒置点）
-  const PIPS = [
-    [[0.5, 0.22], [0.5, 0.78, 1]],
-    [[0.5, 0.22], [0.5, 0.5], [0.5, 0.78, 1]],
-    [[0.3, 0.22], [0.7, 0.22], [0.3, 0.78, 1], [0.7, 0.78, 1]],
-    [[0.3, 0.22], [0.7, 0.22], [0.5, 0.5], [0.3, 0.78, 1], [0.7, 0.78, 1]],
-    [[0.3, 0.22], [0.7, 0.22], [0.3, 0.5], [0.7, 0.5], [0.3, 0.78, 1], [0.7, 0.78, 1]],
-    [[0.3, 0.22], [0.7, 0.22], [0.5, 0.36], [0.3, 0.5], [0.7, 0.5], [0.3, 0.78, 1], [0.7, 0.78, 1]],
-    [[0.3, 0.22], [0.7, 0.22], [0.5, 0.36], [0.3, 0.5], [0.7, 0.5], [0.5, 0.64, 1], [0.3, 0.78, 1], [0.7, 0.78, 1]],
-    [[0.3, 0.20], [0.7, 0.20], [0.3, 0.40], [0.7, 0.40], [0.5, 0.50], [0.3, 0.60, 1], [0.7, 0.60, 1], [0.3, 0.80, 1], [0.7, 0.80, 1]],
-    [[0.3, 0.20], [0.7, 0.20], [0.5, 0.30], [0.3, 0.40], [0.7, 0.40], [0.3, 0.60, 1], [0.7, 0.60, 1], [0.5, 0.70, 1], [0.3, 0.80, 1], [0.7, 0.80, 1]],
-  ];
 
   /** 用矢量路径画花色（不依赖系统字体）。suit: 0 黑桃 1 红心 2 方块 3 梅花；(x, y) 中心，s 半宽。 */
   function drawSuit(g, suit, x, y, s) {
@@ -92,65 +79,32 @@
     g.fillStyle = color;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    const ch = PK.RANK_CHARS[rank];
+    const ch = rank === 8 ? '10' : PK.RANK_CHARS[rank];
+    const cornerX = 72, cornerY = 85, suitY = 167;
+    const indexFont = `700 ${rank === 8 ? 90 : 110}px ${SERIF}`;
     // 左上 / 右下角标
-    g.font = `700 84px ${SERIF}`;
-    g.fillText(ch, 64, 68);
-    drawSuit(g, suit, 64, 150, 30);
+    g.font = indexFont;
+    g.fillText(ch, cornerX, cornerY);
+    drawSuit(g, suit, cornerX, suitY, 43);
     g.save();
-    g.translate(CW - 64, CH - 68);
+    g.translate(CW - cornerX, CH - cornerY);
     g.rotate(Math.PI);
-    g.font = `700 84px ${SERIF}`;
     g.fillText(ch, 0, 0);
     g.restore();
     g.save();
-    g.translate(CW - 64, CH - 150);
+    g.translate(CW - cornerX, CH - suitY);
     g.rotate(Math.PI);
-    drawSuit(g, suit, 0, 0, 30);
+    drawSuit(g, suit, 0, 0, 43);
     g.restore();
-    const cx = CW / 2;
-    if (rank === 12) {
-      // A：中央大花色 + 细环
-      g.strokeStyle = color;
-      g.lineWidth = 4;
-      g.globalAlpha = 0.35;
-      g.beginPath();
-      g.ellipse(cx, CH / 2, 118, 168, 0, 0, Math.PI * 2);
-      g.stroke();
-      g.globalAlpha = 1;
-      drawSuit(g, suit, cx, CH / 2, 128);
-    } else if (rank <= 8) {
-      for (const pip of PIPS[rank]) {
-        const x = CW * pip[0];
-        const y = 196 + ((pip[1] - 0.2) / 0.6) * (CH - 392);
-        if (pip[2]) {
-          g.save();
-          g.translate(x, y);
-          g.rotate(Math.PI);
-          drawSuit(g, suit, 0, 0, 42);
-          g.restore();
-        } else {
-          drawSuit(g, suit, x, y, 42);
-        }
-      }
-    } else {
-      // J / Q / K：金色边框 + 大字母 + 两个小花色
-      const letter = ch;
-      g.strokeStyle = '#b8923c';
-      g.lineWidth = 5;
-      g.strokeRect(150, 206, CW - 300, CH - 412);
-      g.strokeStyle = 'rgba(184,146,60,0.55)';
-      g.lineWidth = 2;
-      g.strokeRect(160, 216, CW - 320, CH - 432);
-      g.font = `700 250px ${SERIF}`;
-      g.fillText(letter, cx, CH / 2 - 6);
-      drawSuit(g, suit, 200, 270, 34);
-      g.save();
-      g.translate(CW - 200, CH - 270);
-      g.rotate(Math.PI);
-      drawSuit(g, suit, 0, 0, 34);
-      g.restore();
-    }
+    // 平放的远端牌在默认镜头中只有十几像素高，用同一套大字点数和花色。
+    g.font = `700 ${rank === 8 ? 240 : 320}px ${SERIF}`;
+    g.strokeStyle = color;
+    g.lineJoin = 'round';
+    g.lineWidth = 12;
+    g.strokeText(ch, CW / 2, 299);
+    g.fillText(ch, CW / 2, 299);
+    if (ch === '6' || ch === '9') g.fillRect(CW / 2 - 30, 417, 60, 10);
+    drawSuit(g, suit, CW / 2, 510, 139);
     return canvas;
   };
 
@@ -223,13 +177,11 @@
         tex.flipY = false;                          // glTF 的 UV 约定：v=0 对应图片顶部
         tex.colorSpace = THREE.SRGBColorSpace;
         tex.anisotropy = this.maxAniso;
-        m = this.assets.card.frontMat.clone();
-        m.map = tex;
-        m.color.set(0xffffff);
-        m.roughness = 0.88;                                // 哑光纸面：避免聚光灯在牌面上叠出一层白色高光把点数冲淡
-        m.metalness = 0;
-        m.envMapIntensity = 0.2;
-        m.needsUpdate = true;
+        // 牌面保留光照和阴影。贴图补光跟随油墨颜色，镜面高光不会洗掉点数。
+        m = new THREE.MeshLambertMaterial({
+          map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: .22,
+          side: this.assets.card.frontMat.side,
+        });
         this.materials.set(rec.card, m);
       }
       rec.mesh.material = m;
@@ -330,7 +282,8 @@
       let m = this.dimMaterials.get(rec.card);
       if (!m) {
         m = base.clone();
-        m.color.set(0x77778a);
+      m.color.set(0xd5d4cd);
+      m.emissiveIntensity = .16;
         this.dimMaterials.set(rec.card, m);
       }
       rec.mesh.material = m;

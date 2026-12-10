@@ -110,8 +110,10 @@
     labelAnchor(i) {
       const f = this.seatFrame(i);
       const mode = this.labelMode(i);
-      const push = mode === 'above' || mode === 'below' ? 0.03 : 0;
-      return new THREE.Vector3(f.cards[0] + f.dir[0] * push, this.feltY + 0.12, -(f.cards[1] + f.dir[1] * push));
+      // 近侧名牌往椅背方向偏移，给平放的牌留出完整画面。
+      const push = mode === 'below' ? .136 : mode === 'above' ? .03 : 0;
+      const height = mode === 'below' ? .004 : .12;
+      return new THREE.Vector3(f.cards[0] + f.dir[0] * push, this.feltY + height, -(f.cards[1] + f.dir[1] * push));
     }
 
     /** 座位标签相对锚点的方向：按该座位在屏幕上是"远 / 近 / 左 / 右"来定。 */
@@ -122,6 +124,7 @@
       const fr = this.far();
       const sx = dir[0] * r[0] + dir[1] * r[1];
       const sy = dir[0] * fr[0] + dir[1] * fr[1];
+      if (sy < 0 && -sy + 1e-9 >= Math.abs(sx)) return 'below';
       if (Math.abs(sx) > Math.abs(sy)) return sx > 0 ? 'right' : 'left';
       return sy > 0 ? 'above' : 'below';
     }

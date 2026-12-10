@@ -216,8 +216,8 @@
   PK.setupLights = function (scene) {
     const group = new THREE.Group();
     // 强度按"物理光照单位"取值：让白色牌面留在色调映射的线性段里，红色点数不会被漂白
-    const key = new THREE.SpotLight(0xffdfb8, 56, 0, 0.47, 0.73, 2);
-    key.position.set(0.5, 4.6, 1.9);
+    const key = new THREE.SpotLight(0xffe2c2, 46, 0, 0.51, 0.81, 2);
+    key.position.set(-1.08, 4.6, 1.36);
     key.target.position.set(0, 0.75, 0);
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
@@ -235,8 +235,8 @@
     const hemi = new THREE.HemisphereLight(0xffeed6, 0x504b52, 0.50);
     scene.add(hemi);
     // 灯带在桌面上方的暖色反光：强度很弱（平方衰减，离桌面近），只为给毛毡中央加一点暖意
-    const led = new THREE.PointLight(0xffb46a, 0.55, 3.2, 2);
-    led.position.set(0, 1.15, 0);
+    const led = new THREE.PointLight(0xffb46a, 0.38, 3.2, 2);
+    led.position.set(0, 1.48, 0);
     scene.add(led);
     return {
       group, key, fill, rim, hemi, led,
@@ -404,18 +404,26 @@
     }
 
     function placeDrink(layout) {
+      displayCoaster.position.set(0.14, 0, -0.03);
       if (!onTable) {
         desk.position.set(5.04, 1.122, -5.56);
         desk.rotation.y = -0.28;
         return;
       }
+      if (!layout.portrait) {
+        // 两桌的玩家侧杯托都在 x=±.52，托口高 .806 m。杯垫盖住托口，留出整块毛毡行牌。
+        desk.position.set(-.52, .807, layout.radius + assets.railWidth / 2);
+        desk.rotation.y = 0;
+        displayCoaster.position.set(1.04, 0, 0);
+        return;
+      }
       const right = layout.right();
       const near = layout.far().map((v) => -v);
       const nearRail = layout.edgeDistance(near) - .101;
-      const side = layout.portrait ? -0.26 : -0.34;
+      const side = -0.26;
       desk.position.set(right[0] * side + near[0] * nearRail, layout.feltY + .001,
         -(right[1] * side + near[1] * nearRail));
-      desk.rotation.y = layout.portrait ? Math.PI / 2 : 0;
+      desk.rotation.y = Math.PI / 2;
     }
 
     const env = {
