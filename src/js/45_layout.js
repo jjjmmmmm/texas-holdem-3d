@@ -107,9 +107,8 @@
     }
 
     /** 座位标签的锚点：底牌上方一点，由 HUD 投影到屏幕。返回 three.js 坐标。 */
-    labelAnchor(i) {
+    labelAnchor(i, mode = this.labelMode(i)) {
       const f = this.seatFrame(i);
-      const mode = this.labelMode(i);
       // 近侧名牌往椅背方向偏移，给平放的牌留出完整画面。
       const push = mode === 'below' ? .136 : mode === 'above' ? .03 : 0;
       const height = mode === 'below' ? .004 : .12;
@@ -117,9 +116,13 @@
     }
 
     /** 座位标签相对锚点的方向：按该座位在屏幕上是"远 / 近 / 左 / 右"来定。 */
-    labelMode(i) {
-      const a = this.seatAngle(i) * deg;
+    labelMode(i, azimuth) {
+      const a = this.seatAngle(i) * deg - (azimuth ?? 0);
       const dir = [Math.cos(a), Math.sin(a)];
+      if (azimuth !== undefined) {
+        if (Math.abs(dir[1]) > .45) return dir[1] < 0 ? 'below' : 'above';
+        return dir[0] > 0 ? 'right' : 'left';
+      }
       const r = this.right();
       const fr = this.far();
       const sx = dir[0] * r[0] + dir[1] * r[1];

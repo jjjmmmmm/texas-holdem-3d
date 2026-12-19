@@ -1,0 +1,75 @@
+'use strict';
+const {PK, assert, finish} = require('./harness');
+require('../src/js/35_tavern_rules');
+const engine = (n,seed = 931) => {
+  const e = new PK.PokerEngine(Array.from({length:n},(_,i)=>({name:'P'+i,stack:10000})));
+  e.button = n-1;
+  e.startHand(seed);
+  return e;
+};
+const cards = s => s.split(' ').map(c => PK.RANK_CHARS.indexOf(c[0])*4+PK.SUIT_CHARS.indexOf(c[1]));
+const common = engine(8);
+const hero = common.toAct;
+const decision = PK.readDecision(common,hero);
+const opened = PK.AI_PROFILES.map((profile,index) => {
+  const r = PK.mulberry32(450);
+  let fold=0, raise=0, limp=0;
+  for(let a=0;a<52;a++) for(let b=0;b<a;b++) {
+    const d = PK.planDecision({...decision,hole:[a,b]},profile,r,80);
+    if(d.type==='fold') fold++;
+    else if(d.type==='call') limp++;
+    else raise++;
+  }
+  const rate = x => (100*x/1326).toFixed(1)+'%';
+  console.log(profile.name, '前位入池',rate(raise+limp),'加注',rate(raise),'平跟',rate(limp));
+  assert(raise+fold+limp===1326,'覆盖全部起手组合');
+  return {raise,limp};
+});
+assert(opened[1].raise > 2*opened[0].raise, '露娜的前位开池范围更宽');
+assert(opened[5].limp > 2*opened[3].limp || opened[5].limp > opened[3].limp+50, '小满更常平跟');
+assert(opened[5].limp > opened[5].raise, '小满平跟多于加注');
+assert(new Set(opened.map(d=>d.raise+','+d.limp)).size===7, '相同组合和随机流，七位常客的策略可以区分');
+const wet = PK.describeHolding(cards('As Ks'),cards('Qs Js 3h'));
+assert(wet.outs===12,'9 张同花和 4 张卡顺去掉同一张黑桃 T');
+assert(PK.describeHolding(cards('8h 7s'),cards('6c 5d 2h')).outs===8,'两头顺有八张补牌');
+assert(PK.describeHolding(cards('8h 7s'),cards('6c 5d 2h Qc Kh')).outs===0,'河牌绝无补牌');
+const line = engine(2);
+line.act(0,{type:'raise',raiseTo:500});
+line.act(1,{type:'call'});
+line.act(1,{type:'check'});
+line.act(0,{type:'raise',raiseTo:500});
+line.act(1,{type:'call'});
+line.act(1,{type:'check'});
+line.act(0,{type:'raise',raiseTo:1450});
+const current = PK.readDecision(line,1);
+assert(current.bet.barrels===2 && current.lines[0].length===3, '保留从翻牌前到转牌的全部公开动作');
+assert(PK.coachAdvice(current).risk.includes('2 轮'),'能读出连续施压');
+const choose = () => JSON.stringify([PK.aiDecide(line,1,new PK.RNG(195)), PK.coachAdvice(PK.readDecision(line,1))]);
+const before = choose();
+Object.defineProperty(line.players[0],'hole',{get(){throw Error('读了对手手牌');}});
+Object.defineProperty(line,'deck',{get(){throw Error('读了未来牌序');}});
+assert(choose()===before,'对手和教练只使用自己的牌与公开信息');
+const record = {seats:[{name:'A'},{name:'B'}],stacks:[10000,10000],blinds:PK.BLINDS,
+  handNo:1,button:1,seed:501,actions:[{seat:0,type:'raise',raiseTo:500}],
+  reads:[{hands:30,opens:22,voluntary:26,bets:24,post:40},{hands:30,opens:3,voluntary:6,bets:1,post:8}]};
+const rebuilt = PK.rebuildHand(record,1).engine;
+const wide = PK.readDecision(rebuilt,1);
+assert(wide.lines[0][0].tendency>1,'能从历史公开行动适应频繁开池');
+const fresh = PK.rebuildHand({...record,reads:null},1).engine;
+assert(PK.readDecision(fresh,1).lines[0][0].tendency===1,'新桌不带入旧桌信息');
+const side = new PK.PokerEngine([10000,1000,10000].map((stack,i)=>({name:'P'+i,stack})));
+side.button=2;
+side.startHand(13);
+side.act(0,{type:'raise',raiseTo:500});
+side.act(1,{type:'allin'});
+side.act(2,{type:'raise',raiseTo:3000});
+const snap = PK.readDecision(side,0);
+assert(snap.layers.length===2 && snap.layers[0].amount===3000 && snap.layers[1].amount===4000,'主池和边池分别计价');
+assert(snap.layers[1].eligible.filter(Boolean).length===1,'短筹码无法争夺边池');
+const share = PK.coachAdvice(snap);
+assert(share.threshold===2500/7000 && share.equity>=0 && share.equity<=1,'只跟注可争取的底池');
+const duel = engine(2);
+duel.act(0,{type:'allin'});
+duel.players[1].hole = cards('As Ac');
+assert(PK.coachAdvice(PK.readDecision(duel,1)).action==='call','面对全下用 AA 跟注');
+finish('常客差异、教练与信息边界');

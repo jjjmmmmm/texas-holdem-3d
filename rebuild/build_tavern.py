@@ -63,9 +63,30 @@ def build_architecture(g, m):
             else:
                 # Door hinges along the right jamb and is parked open for the circulation route.
                 if axis == "x":
-                    x = right - .06
-                    box(tag + " timber door leaf", (x, pos + .47, head / 2), (.096, .94, head - .12), m["walnut"], structure, .018, grain_along_z=True)
-                    box(tag + " handle", (x - .060, pos + .79, 1.04), (.07, .105, .045), m["brass"], structure, .010)
+                    # 52 mm jamb, 3 mm reveal. The rebated stops block oblique sightlines
+                    # without baking a closed wall into the free-roam route.
+                    hx, hy, _ = plan.VIP_HINGE
+                    span = right - left - .110
+                    x, y = hx - .030, hy + span/2
+                    box(tag+" moving leaf", (x,y,head/2-.013), (.060,span,head-.090),
+                        m["walnut"],structure,.004,grain_along_z=True)
+                    for edge in (left+.061,right-.061):
+                        box(tag+" stop", (edge,pos-.055,head/2),(.023,.050,head-.04),m["walnut"],structure,.002)
+                    for z in (.036,head-.062):
+                        box(tag+" stop", ((left+right)/2,pos-.055,z),(span,.050,.021),m["walnut"],structure,.002)
+                    for side in (-1,1):
+                        for z,h in ((.53,.68),(1.55,.96)):
+                            box(tag+" moving raised field", (x+side*.032,y,z),(.008,span-.25,h),
+                                m["walnut"],structure,.003,grain_along_z=True)
+                            for dz in (-h/2,h/2):
+                                box(tag+" moving brass inlay",(x+side*.036,y,z+dz),(.003,span-.248,.005),
+                                    m["brass"],structure,.001)
+                        box(tag+" moving backplate",(x+side*.034,hy+span-.085,1.027),
+                            (.009,.047,.176),m["brass"],structure,.004)
+                        box(tag+" moving spindle",(x+side*.058,hy+span-.085,1.06),
+                            (.052,.023,.025),m["brass"],structure,.006)
+                        box(tag+" moving lever",(x+side*.086,hy+span-.136,1.06),
+                            (.022,.136,.025),m["brass"],structure,.007)
                 else:
                     section(tag + " steel escape door leaf", axis, pos, left + .040, right - .041, .038, head - .055, "metal", .082)
                     box(tag + " push bar", (pos + .071, (left + right)/2, 1.04), (.092, .91, .065), m["brass"], structure, .018)
@@ -247,6 +268,25 @@ def render(scene, cams, views, stage, roof, exterior, resolution):
     roof.hide_render = exterior.hide_render = False
 
 
+def prepare_portable_paths():
+    """Keep local directories out of packed texture records and the saved file browser."""
+    # Blender's fixed-size path buffers can retain bytes after a shorter replacement.
+    for image in bpy.data.images:
+        for packed in image.packed_files:
+            original = packed.filepath
+            if not original or original.startswith("//"):
+                continue
+            relative = bpy.path.relpath(original, start=str(ROOT))
+            packed.filepath = "/" * len(original.encode("utf-8"))
+            packed.filepath = relative
+    for screen in bpy.data.screens:
+        for area in screen.areas:
+            for space in area.spaces:
+                if space.type == "FILE_BROWSER" and space.params:
+                    space.params.directory = b"/" * len(space.params.directory)
+                    space.params.directory = b"//"
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--stage", type=int, default=1)
@@ -280,6 +320,7 @@ def main():
     configure_render(scene, args.width)
     scene.camera = cams["overview"]
     bpy.ops.file.pack_all()
+    prepare_portable_paths()
     bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.wm.save_as_mainfile(filepath=str(ROOT / "late_lamp.blend"))
     if args.views:

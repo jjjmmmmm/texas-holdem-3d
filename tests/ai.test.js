@@ -68,7 +68,7 @@ function riggedDeck(eng, holeBySeat, board) {
   const mkState = () => {
     const eng = new PK.PokerEngine([{ name: '对手', stack: 8000 }, { name: 'AI', stack: 8000 }]);
     eng.button = 1;
-    eng.startHand(77, riggedDeck(eng, [[c(4, 1), c(5, 2)], [c(12, 0), c(12, 1)]], NUTS_BOARD));
+    eng.startHand(77, riggedDeck(eng, [[c(4, 1), c(5, 2)], cards('As Kh')], NUTS_BOARD));
     eng.act(0, { type: 'call' });
     eng.act(1, { type: 'check' });
     eng.act(1, { type: 'check' });
@@ -104,6 +104,7 @@ function riggedDeck(eng, holeBySeat, board) {
     return PK.aiDecide(eng, 1, rand(seed * 7919 + 13), { sims: 300 });
   };
   const nuts = cards('As Ks');
+  assert(faceRiverBet(cards('As Ah'), 77).type === 'fold', 'AA 在连张河面面对接近四倍底池的下注不能当成坚果顺子');
   const trash = cards('3h 4c');
   let nutFolds = 0, nutAggr = 0, trashFolds = 0;
   const N = 300;

@@ -61,171 +61,74 @@
     return stats;
   };
 
-  PK.readDecision = function (engine, seat) {
-    const player = engine.players[seat];
-    const legal = engine.legalActions(seat);
-    const cap = player.totalBet + (legal.callAmount || 0);
-    const inHand = engine.inHand().filter((p) => p.id !== seat);
-    const aggression = engine.publicActions.filter((a) => a.kind === 'bet' || a.kind === 'raise');
-    const onStreet = aggression.filter((a) => a.street === engine.street);
-    const bet = onStreet.at(-1);
-    return {
-      board: engine.board.slice(), hole: player.hole.slice(), street: engine.street,
-      pot: engine.pot(), toCall: legal.callAmount || 0,
-      contestable: engine.players.reduce((sum, p) => sum + Math.min(cap, p.totalBet), 0),
-      opponents: inHand.length, legal, stack: player.stack, streetBet: player.streetBet, bb: engine.blinds.bb,
-      bet: bet && { ...bet, name: engine.players[bet.seat].name, own: bet.seat === seat, raises: onStreet.length },
-      ranges: inHand.map((p) => {
-        const action = aggression.findLast((a) => a.seat === p.id);
-        return action ? { ...action, current: action.street === engine.street } : null;
-      }),
-    };
-  };
+  const percent = n => Math.round(n * 100) + '%';
+  const num = PK.formatNum;
 
-  function bestScore(cards) {
-    if (cards.length === 7) return PK.score7(cards);
-    if (cards.length === 5) return PK.evaluate5(...cards);
-    let best = 0;
-    for (let i = 0; i < cards.length; i++) best = Math.max(best, PK.evaluate5(...cards.filter((_, index) => index !== i)));
-    return best;
-  }
-
-  function preflopStrength([a, b]) {
-    const high = Math.max(PK.cardRank(a), PK.cardRank(b));
-    const low = Math.min(PK.cardRank(a), PK.cardRank(b));
-    if (high === low) return .55 + .038 * high;
-    return .13 + .025 * high + .018 * low + (PK.cardSuit(a) === PK.cardSuit(b) ? .055 : 0) - .017 * Math.max(0, high - low - 1);
-  }
-
-  function draws(hole, board) {
-    if (board.length < 3 || board.length === 5) return [];
-    const cards = hole.concat(board);
-    const suitCounts = [0, 0, 0, 0];
-    for (const card of cards) suitCounts[PK.cardSuit(card)]++;
-    const flush = hole.some((c) => suitCounts[PK.cardSuit(c)] === 4);
-    const ranks = new Set(cards.map(PK.cardRank));
-    const boardRanks = new Set(board.map(PK.cardRank));
-    if (ranks.has(12)) ranks.add(-1);
-    if (boardRanks.has(12)) boardRanks.add(-1);
-    const outs = new Set();
-    for (let low = -1; low <= 8; low++) {
-      const straight = [low, low + 1, low + 2, low + 3, low + 4];
-      const missing = straight.filter((rank) => !ranks.has(rank));
-      if (!missing.length) return flush ? ['同花听牌'] : [];
-      if (missing.length === 1 && straight.some((rank) => ranks.has(rank) && !boardRanks.has(rank))) outs.add(missing[0] === -1 ? 12 : missing[0]);
-    }
-    const openEnded = outs.size >= 2 && [...outs].some((low) =>
-      (low === 12 && outs.has(4) && [0, 1, 2, 3].every((rank) => ranks.has(rank))) ||
-      (outs.has(low + 5) && [1, 2, 3, 4].every((k) => ranks.has(low + k))));
-    return [flush && '同花听牌', outs.size >= 2 ? (openEnded ? '两头顺听牌' : '双卡顺听牌') : outs.size === 1 && '卡顺听牌'].filter(Boolean);
-  }
-
-  // 权重只随公开下注改变。任何合法组合仍可能出现。
-  function rangeWeight(pair, board, action) {
-    const size = (action.amount || 0) / Math.max(1, action.potBefore);
-    const pressure = (action.current ? 1 : .48) * Math.min(1, .30 + size * .45 + (action.allIn ? .22 : 0));
-    let strength = preflopStrength(pair);
-    if (board.length) {
-      const score = bestScore(pair.concat(board));
-      const kind = score >>> 20;
-      strength = [.12, .48, .73, .87, .93, .96, 1, 1, 1][kind];
-      if (kind === 1 && PK.handRanks(score)[0] >= Math.max(...board.map(PK.cardRank))) strength = .65;
-      if (kind <= 1 && draws(pair, board).length) strength += .25;
-      if (board.length === 5 && score === bestScore(board)) strength = .15;
-    }
-    return 1 + 28 * pressure * strength ** (2 + 4 * pressure);
-  }
-
-  function weightedEquity(decision) {
-    const { hole, board, opponents, ranges = [] } = decision;
-    const rng = new PK.RNG(313);
-    if (!ranges.some(Boolean)) return PK.estimateEquity(hole, board, opponents, 850, rng.next);
-    const remaining = Array.from(PK.makeDeck()).filter((c) => !hole.includes(c) && !board.includes(c));
-    const combos = ranges.map((action) => {
-      if (!action) return null;
-      const seenBoard = board.slice(0, action.boardCount);
-      const list = [];
-      let total = 0;
-      for (let i = 0; i < remaining.length; i++) for (let j = i + 1; j < remaining.length; j++) {
-        const pair = [remaining[i], remaining[j]];
-        total += rangeWeight(pair, seenBoard, action);
-        list.push({ pair, total });
-      }
-      return list;
-    });
-    let shares = 0;
-    for (let sample = 0; sample < 850; sample++) {
-      const pool = remaining.slice();
-      const opponentsHoles = [];
-      for (const list of combos) {
-        let pair;
-        if (list) {
-          for (let attempt = 0; attempt < 24; attempt++) {
-            const target = rng.next() * list.at(-1).total;
-            let low = 0, high = list.length - 1;
-            while (low < high) {
-              const mid = (low + high) >>> 1;
-              if (list[mid].total < target) low = mid + 1;
-              else high = mid;
-            }
-            const candidate = list[low].pair;
-            if (pool.includes(candidate[0]) && pool.includes(candidate[1])) { pair = candidate; break; }
-          }
-        }
-        if (pair) pair.forEach((c) => pool.splice(pool.indexOf(c), 1));
-        else pair = [pool.splice(rng.int(pool.length), 1)[0], pool.splice(rng.int(pool.length), 1)[0]];
-        opponentsHoles.push(pair);
-      }
-      const river = board.slice();
-      while (river.length < 5) river.push(pool.splice(rng.int(pool.length), 1)[0]);
-      const hero = PK.score7(hole.concat(river));
-      const scores = opponentsHoles.map((pair) => PK.score7(pair.concat(river)));
-      if (scores.every((score) => score <= hero)) shares += 1 / (1 + scores.filter((score) => score === hero).length);
-    }
-    return shares / 850;
-  }
-
-  PK.coachAdvice = function (decision) {
-    const { toCall, contestable, hole, board, opponents, legal, bet } = decision;
-    if (!legal.canAct || !opponents || hole.length !== 2) return { title: '请在轮到你时查看建议。', details: [] };
-    const rank = hole.map(PK.cardRank).sort((a, b) => b - a);
-    const suits = hole.map(PK.cardSuit);
-    const cards = hole.map((c) => PK.RANK_CHARS[PK.cardRank(c)] + PK.SUIT_SYMBOLS[PK.cardSuit(c)]).join(' ');
-    const listening = draws(hole, board);
-    const score = board.length ? bestScore(hole.concat(board)) : 0;
-    let made = board.length ? PK.handName(score) : rank[0] === rank[1] ? '口袋对子' :
-      suits[0] === suits[1] ? (rank[0] - rank[1] === 1 ? '同花连张' : '同花起手牌') : '不同花起手牌';
-    if (board.length && (score >>> 20) === 1 && rank.includes(PK.handRanks(score)[0])) {
-      made = rank[0] === rank[1] ? '口袋对子成对' : PK.handRanks(score)[0] === Math.max(...board.map(PK.cardRank)) ? '顶对' : '非顶对';
-    }
-    const equity = weightedEquity(decision);
-    const threshold = toCall / Math.max(1, contestable + toCall);
-    const pressure = bet && !bet.own ? bet.amount / Math.max(1, bet.potBefore) : 0;
-    const gap = equity - threshold;
-    const strong = board.length ? equity >= (toCall ? .76 : .65) : preflopStrength(hole) >= .74 || (rank[1] >= 9 && rank[0] === 12 && suits[0] === suits[1]);
-    const canValueRaise = legal.raise && legal.maxRaiseTo > legal.minRaiseTo && strong && (!toCall || gap > .21);
-    const caution = (board.length < 5 ? .055 : .015) + .022 * (opponents - 1);
-    const action = canValueRaise ? 'raise' : toCall ? (gap >= caution && legal.call ? 'call' : 'fold') : 'check';
-    const move = action === 'raise' ? (toCall ? '加注取价值' : bet ? '加注取价值' : board.length ? '主动价值下注' : '开局加注') :
-      action === 'call' ? '跟注' : action === 'fold' ? '弃牌' : '过牌';
-    const basis = bet && !bet.own ? `${bet.name}${bet.allIn ? '全下' : bet.kind === 'bet' ? '下注' : '加注到'} ${PK.formatNum(bet.raiseTo || bet.amount)}，本次投入约为动作前底池的 ${Math.round(pressure * 100)}%。` :
-      toCall ? '当前需要补足盲注。' : '当前没有需要跟进的下注。';
-    const method = decision.ranges?.some(Boolean) ? '按公开下注加权' : '按未知范围';
-    const odds = toCall ? `跟注 ${PK.formatNum(toCall)} 约需 ${Math.round(threshold * 100)}% 权益。` : '';
-    const sizing = !board.length && !bet ? (decision.bb || 200) * 2.5 : (decision.streetBet || 0) + toCall + Math.max(toCall, contestable * .55 || decision.pot * .55);
-    const raiseTo = action === 'raise' ? PK.clamp(Math.round(sizing / PK.CHIP_UNIT) * PK.CHIP_UNIT,
-      legal.minRaiseTo, legal.maxRaiseTo - PK.CHIP_UNIT) : null;
-    const reason = action === 'raise' ? `可考虑下注到 ${PK.formatNum(raiseTo)}，让较弱的牌付费跟进。` :
-      action === 'call' ? (board.length === 5 && (score >>> 20) <= 1 ? '这手主要赢对方的诈唬。若对方很少用错过的听牌下注，弃牌更稳。' :
-        listening.length ? '当前价格可继续听牌。补牌后再判断是否真的领先。' : '当前价格下，跟注可保留对方较弱的牌。') :
-      action === 'fold' ? (listening.length ? '这笔筹码给的价格偏高，听中也可能输给更大的成牌。' :
-        pressure >= .75 ? '面对大注，这手常需要对方有足够多的诈唬才能跟。' : '当前牌力和跟注价格不够有利。') :
-      (listening.length ? '有补牌机会，过牌可以免费继续看牌。' : '先过牌控池，再看下一步公开行动。');
-    const multiway = opponents > 1 ? `还有 ${opponents} 名对手，后续跟注或再加注会改变判断。` : '';
-    const oddsText = `${method}估算约 ${Math.round(equity * 100)}% 摊牌权益。${odds}`;
-    return { action, equity, threshold, title: `${move} · ${cards} ${made}`, basis, oddsText, details: [
-      listening.length ? `还有${listening.join('和')}。` : '', basis, oddsText, reason, multiway,
-    ].filter(Boolean) };
+  PK.coachAdvice = function (d) {
+    const { hole, board, legal, opponents, toCall: cost, bet } = d;
+    if (!legal.canAct || !opponents || hole.length !== 2) return { title: '轮到你时再看建议。', details: [] };
+    const move = PK.planDecision(d);
+    const {type: action, equity, threshold, raiseTo, reason} = move;
+    const tags = PK.describeHolding(hole, board);
+    const pre = !board.length, river = board.length === 5;
+    const cards = hole.map(c => PK.RANK_CHARS[c >> 2].replace('T','10') + PK.SUIT_SYMBOLS[c & 3]).join(' ');
+    const label = action === 'allin' ? '全下 ' + num(raiseTo) :
+      action === 'raise' ? (d.currentBet || pre || cost ? '加注到 ' : '下注 ') + num(raiseTo) :
+      action === 'call' ? (d.stack === cost ? '全下跟注 ' : '跟注 ') + num(cost) :
+      action === 'check' ? '过牌' : '弃牌';
+    const basis = bet && !bet.own ? bet.name + (bet.allIn ? '全下 ' : bet.kind === 'bet' ? '下注 ' : '加注到 ') +
+      num(bet.raiseTo || bet.amount) + '，这次投入是原底池的 ' + percent(bet.amount/Math.max(1,bet.potBefore)) + '。' :
+      pre ? (d.limpers ? d.limpers+' 人平跟进池。' : '还没有人加注。') :
+      d.checked ? '前面有人过牌，轮到你。' : '本轮还没人下注。';
+    const prompt = pre && !bet;
+    const oddsText = (prompt ? '假设全员跟到底' : river && opponents === 1 ? '按对手范围枚举' : '按公开行动估算') +
+      '，摊牌权益约 ' + percent(equity) + '。' + (!prompt && cost ? '跟注门槛 ' + percent(threshold) + '。' : '');
+    const next = d.behind ? '身后还有 '+d.behind+' 人要行动。' :
+      cost ? '跟注就能结束这一轮。' : '过牌就能结束这一轮。';
+    const where = d.position ? '你在'+d.position+'，'+next : '';
+    const danger = bet?.raises > 1 ? '本轮已经出现再加注，继续的范围要收紧。' :
+      bet?.barrels >= 2 ? bet.name+' 已在翻牌后打了 '+bet.barrels+' 轮，别只看最后一注。' : '';
+    const price = cost && !prompt ? '再投 '+num(cost)+'，你能争取的底池合计 '+num(d.contestable+cost)+'。' +
+      (d.layers?.length ? '已按各池的可争夺金额分别计算。' : '') : '';
+    const drawPrice = tags.outs ? tags.draws.join('和')+'共 '+tags.outs+' 张补牌，下一张命中约 '+
+      percent(tags.outs/(50-board.length))+'。补成后仍可能落后。' : '';
+    const suit = board.find(c => board.filter(x => (x&3)===(c&3)).length >= 3);
+    const warning = suit !== undefined && tags.kind < 5 ? '桌面已有三张或更多'+PK.SUIT_NAMES[suit&3]+'，对方可能已经成花。' :
+      tags.kicker ? '你的踢脚是 '+tags.kicker+'，对方若也拿到同一对，还要比剩余三张。' : '';
+    let why;
+    if (reason === 'open') why = '主动开局能拿下盲注，也能减少一起看翻牌的人。遇到再加注要重新评估。';
+    else if (reason === 'isolate') why = '有人平跟，用较大尺度争取单挑，避免多人便宜看翻牌。';
+    else if (reason === '3bet' || reason === 'commit') why = '这手在对方加注范围前仍有优势，向较弱的大牌和对子收取筹码。';
+    else if (reason === 'blocker') why = '手里的 A 减少了对手拿 AA 和 AK 的组合。同花还有后劲，可以偶尔反加，被大幅再加就收手。';
+    else if (reason === 'flush-risk') why = '公共牌已有四张同花，对方还在河牌反加。有多张更大的同花牌能压住你。';
+    else if (reason === 'limp') why = '已有筹码垫底，便宜看翻牌。若后面大幅加注，别把已经投入的筹码算进下次成本。';
+    else if (reason === 'semi') why = '听牌有改善机会，主动施压还可能直接拿下底池。若被加注，按新价格重算。';
+    else if (reason === 'continuation') why = '你上一轮主动加注，对方过牌，牌面也不容易连成顺子或同花。小注尝试直接拿池。';
+    else if (reason === 'steal') why = '只剩一名对手，他已经过牌。小注可以逼走没击中的高牌，被反加就停手。';
+    else if (reason === 'bluff') why = '摊牌很难赢，尝试逼退落空的高牌。若对方反加，放弃这次诈唬。';
+    else if (reason === 'value' || reason === 'raise' || reason === 'probe')
+      why = river ? '没有下一张牌了。趁较弱成牌还会跟注，主动收取价值。' :
+        '你领先对方范围中的不少牌，让较弱的成牌和听牌付费看下一张。';
+    else if (action === 'check') why = pre ? '大盲已经付过，免费去看翻牌。' : river ?
+      '直接摊牌或控池，下注容易赶走弱牌，留下更强的牌。' :
+      d.last ? '过牌就能免费看下一张，保留摊牌机会。' : '先让身后的人表态，若有人下注再比较价格。';
+    else if (action === 'fold') why = prompt ? '这手不适合从当前位置入池。身后若加注，容易被更好的起手牌压制。' :
+      pre ? '对方已经加注，这手很难在翻牌后稳稳领先。' :
+      tags.draws.length ? '即使补成也可能输，当前价格不值得继续追。' :
+      river && tags.kind <= 1 ? '这手主要赢诈唬，对方需要有更多落空的听牌才值得接。' :
+      equity < threshold ? '按现在的价格，预计分回的筹码比跟注成本少。' : '优势太薄，还要承担后续下注的压力。';
+    else why = pre ? '这笔跟注价格合适，保留对方较弱的牌。翻牌后没改善就别硬追。' :
+      tags.draws.length ? '按这个价格可以继续听牌，留意公共牌成对后对方可能做成葫芦。' :
+      '跟注能留下对方较弱的牌和诈唬，再加注反而容易只被强牌跟。';
+    const estimate = river && cost && !d.behind ?
+      '如果跟注后直接摊牌，按这个范围估算，跟注比弃牌约' +
+      (equity >= threshold ? '多得 ' : '少得 ') + num(Math.round(Math.abs(equity*(d.contestable+cost)-cost))) + ' 筹码。' : '';
+    const details = [basis, oddsText, why, where, danger, drawPrice, warning,
+      price,estimate, prompt ? '实战有人会弃牌，开局按位置和起手牌范围决定。' : '',
+      opponents > 1 ? '还有 '+opponents+' 名对手，按多人底池估计。' : '',
+      raiseTo ? '本轮累计到 '+num(raiseTo)+'，还需投入 '+num(raiseTo-(d.streetBet||0))+'。' : ''].filter(Boolean);
+    return {action,raiseTo,reason,equity,threshold,label,why,basis,oddsText,details,
+      title:label+' · '+cards+' '+tags.made, holding:cards+' '+tags.made, risk:danger, drawPrice};
   };
 
   PK.coachText = (decision) => {
@@ -237,6 +140,7 @@
     const engine = new PK.PokerEngine(record.stacks.map((stack, id) => ({ name: record.seats[id].name, stack })), record.blinds);
     engine.button = record.button;
     engine.handNo = record.handNo - 1;
+    engine.publicReads = record.reads;
     const events = engine.startHand(record.seed, deck);
     for (const action of record.actions.slice(0, step)) events.push(...engine.act(action.seat, action));
     return { engine, events };

@@ -215,6 +215,7 @@
         const record = {
           handNo: this.engine.handNo + 1, seed: PK.randomSeed(), button: this.engine.button,
           seats, blinds: this.engine.blinds, decisions: [],
+          reads: this.engine.publicReads?.map(r => ({...r})),
           stacks: this.engine.players.map((p) => p.stack), actions: [], log: [], result: null,
         };
         this.record = record;
@@ -267,6 +268,7 @@
         if (this.stopped) return;
         // ---- 本手结束
         record.result = this.engine.result;
+        PK.updateReads(this.engine);
         this.lastResult = this.engine.result;
         this.records.push(record);
         if (this.records.length > 60) this.records.shift();
@@ -540,6 +542,9 @@
       setStatus('搭建牌桌与灯光…', 0.7);
       const stage = PK.createStage($('gl'));
       stage.resize();
+      window.addEventListener('resize', () => {
+        if (stage.width !== innerWidth || stage.height !== innerHeight) stage.resize();
+      });
       const sfx = new PK.Sfx();
       let game = null;
       const handlers = {
@@ -716,9 +721,10 @@
         for (let i = 0; i < seats.length; i++) {
           const el = hud.seatEls[i];
           if (i === HERO) continue;                   // 玩家自己的名牌固定在界面角落，不随 3D 投影
-          anchor.copy(view.layout.labelAnchor(i)).project(stage.camera);
+          const mode = view.layout.labelMode(i,stage.controls.getAzimuthalAngle());
+          anchor.copy(view.layout.labelAnchor(i,mode)).project(stage.camera);
           const vis = anchor.z < 1 && Math.abs(anchor.x) < 1.15 && Math.abs(anchor.y) < 1.15;
-          if (vis) hud.placeSeat(i, ((anchor.x + 1) / 2) * stage.width, ((1 - anchor.y) / 2) * stage.height, view.layout.labelMode(i));
+          if (vis) hud.placeSeat(i, ((anchor.x + 1) / 2) * stage.width, ((1 - anchor.y) / 2) * stage.height, mode);
           el.style.opacity = vis ? '1' : '0';
         }
         stage.renderer.render(stage.scene, stage.renderCamera);

@@ -71,7 +71,7 @@
       const vip = name === 'vip';
       stage.cameraRoom = name;
       const atTable = stage.location === 'table';
-      roomMin.set(-3.12, .48, atTable && !vip ? -2.99 : -7.71).add(shift);
+      roomMin.set(-3.12, .48, atTable ? (vip ? -7.20 : -2.99) : -7.71).add(shift);
       roomMax.set(vip ? 2.42 : 8.52, 3.22, vip ? -3.36 : 3.15).add(shift);
       controls.maxDistance = atTable ? 4.9 : 10.5;
     };
@@ -119,7 +119,10 @@
 
     stage.tableView = (name) => {
       const view = stage.defaultView();
-      if (name === 'opposite') view.azimuth += Math.PI;
+      if (name === 'opposite') {
+        view.azimuth += Math.PI;
+        if (stage.cameraRoom === 'vip') Object.assign(view, { polar: .60, distance: 2.69 });
+      }
       if (name === 'side') view.azimuth += Math.PI / 2;
       if (name === 'overhead') Object.assign(view, { polar: .10, distance: 2.68, target: new THREE.Vector3(0, .75, 0) });
       return { ...view, zoom: 1 };
@@ -309,8 +312,8 @@
     const frustum = new THREE.Frustum();
     const clipMatrix = new THREE.Matrix4();
     for (const [x, y, z, power] of [
-      [5.29, 2.47, -5.84, 16], [5.20, 1.87, -7.51, 9.2], [7.97, 1.65, -3.0, 6],
-      [5.22, 1.72, -2.92, 5.4], [5.52, 1.75, 2.62, 5.7], [4.48, 1.97, 3.90, 6],
+      [5.29, 2.47, -5.84, 16], [5.20, 1.87, -7.51, 9.2], [8.10, 1.49, -3.0, 5.5],
+      [5.15, 1.22, -2.77, 4.8], [5.52, 1.75, 2.62, 5.7], [4.48, 1.97, 3.90, 6],
       [-.43, 2.69, -5.59, 15], [-.40, 1.93, -7.36, 8.7], [1.93, 2.59, -2.04, 7],
     ]) {
       const lamp = new THREE.PointLight(0xffc088, power, 4.6, 2);

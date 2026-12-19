@@ -62,7 +62,29 @@
       this.state.badges = Array.isArray(this.state.badges) ? this.state.badges : [];
       this.state.solved = Array.isArray(this.state.solved) ? this.state.solved : [];
       this.audio = new PK.TavernAudio(game.sfx, this.state.audio);
-      for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, () => this.audio.start(), { once: true });
+      const player = this.audio.track;
+      const musicUi = () => {
+        $('song-title').textContent = PK.TRACKS[this.audio.song].name;
+        $('music-toggle').setAttribute('aria-label',player.paused ? '播放音乐' : '暂停音乐');
+        $('jukebox').classList.toggle('playing', !player.paused);
+      };
+      for (const event of ['play','pause','loadedmetadata']) player.addEventListener(event,musicUi);
+      musicUi();
+      $('music-toggle').onclick = () => {
+        this.state.audio.music = player.paused;
+        this.audio.start();
+        this.audio.apply();
+        this.save();
+      };
+      $('music-next').onclick = () => {
+        this.audio.start();
+        this.audio.selectSong((this.audio.song+1) % PK.TRACKS.length);
+        musicUi();
+        this.save();
+      };
+      for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, event => {
+        if (!event.target.closest('#jukebox')) this.audio.start();
+      }, { once: true });
       $('lounge-close').onclick = () => this.dialog.close();
       $('btn-table').onclick = () => this.openTable();
       $('btn-bar').onclick = () => this.openBar();
@@ -72,6 +94,7 @@
       $('btn-puzzles').onclick = () => this.openPuzzles();
       $('btn-settings').onclick = () => this.openSettings();
       $('res-review').onclick = () => this.openReview(this.game.records.at(-1));
+      $('res-ledger').onclick = () => this.openLedger();
       $('replay-practice').onclick = () => {
         const replay = this.game.replayState;
         if (!replay || replay.playing || this.game.options.coach === 'off') return;
@@ -147,6 +170,7 @@
       const active = this.game.sessionActive;
       const group = $(active ? 'table-cameras' : 'gallery-cameras');
       const name = active ? this.game.tableCamera : this.game.stage.location;
+      document.body.dataset.camera = name;
       const selected = group.querySelector(`[data-view="${name}"]`);
       for (const button of group.querySelectorAll('[data-view]')) button.setAttribute('aria-pressed', String(button === selected));
       $('camera-selection').textContent = selected?.textContent || '';
@@ -158,7 +182,7 @@
       document.body.dataset.session = active ? 'table' : 'bar';
       $('btn-table').classList.toggle('hidden', active);
       $('btn-leave').classList.toggle('hidden', !active);
-      $('btn-bar').textContent = active ? '点单' : '吧台酒单';
+      $('btn-bar').querySelector('span').textContent = active ? '点单' : '吧台酒单';
       $('gallery-cameras').classList.toggle('hidden', active);
       $('table-cameras').classList.toggle('hidden', !active);
       this.updateCameraUi();
@@ -175,7 +199,7 @@
     }
 
     openTable() {
-      this.heading('开一桌');
+      this.heading('开一桌','book');
       this.body.append($('table-settings').content.cloneNode(true));
       const form = this.body.querySelector('form');
       const fields = form.elements;
@@ -224,11 +248,22 @@
       if (!active) this.game.showBar();
       this.heading(active ? '桌边点单' : '吧台酒单', active ? '' : 'bar');
       const list = element('div', '', 'lounge-list');
+      const vessels = {
+        whisky: 'M6 9h22l-2 23H8zM7 18h20M11 20l7-2 2 7-7 2z',
+        wine: 'M10 5h14c3 12 2 16-7 16S7 17 10 5M9 13h16M17 21v11m-6 0h12',
+        ale: 'M8 6h17l-3 26H11zM8 12h16M12 17l1 10M10 6q1-5 6-2 5-3 7 2',
+        negroni: 'M6 12h22l-2 20H8zM7 19h20M18 12a6 6 0 1 1 10 1M23 6v6',
+        gin: 'M10 7h14l-1 25H11zM10 15h14M17 19l5-16h6M14 22h1m3 4h1',
+        tonic: 'M10 8h14l-1 24H11zM10 14h14M11 18a6 6 0 0 0 10 5zM9 10a5 5 0 1 1 8-3',
+        coffee: 'M5 14h20q0 14-10 14T5 14M25 16h3q5 6-5 7M3 31h27M11 10Q8 7 11 4m6 6q-3-3 0-6',
+      };
       for (const [id, drink] of Object.entries(drinks)) {
         const row = element('div', '', 'lounge-row');
+        const mark = element('span','','vessel');
+        mark.innerHTML = '<svg viewBox="0 0 34 36" aria-hidden="true"><path d="'+vessels[id]+'"/></svg>';
         const caption = element('div', '', 'drink-caption');
         caption.append(element('strong', drink.name), element('small', drink.detail));
-        row.append(caption);
+        row.append(mark,caption);
         const order = button('点单', () => {
           this.state.drink = id;
           this.game.view.env.setDrink?.(id);
@@ -262,15 +297,19 @@
     openNotes() {
       this.heading('常客手记');
       const { options, seats } = this.game;
+      if (this.game.records.length) this.body.append(button('本桌账单', () => this.openLedger(), 'text-button'));
       if (options.visibility === 'hidden') {
         this.body.append(element('p', '此桌隐藏风格和观察记录。请根据实际行动判断。', 'form-note'));
       } else {
-        for (const seat of seats.slice(1)) {
+        for (const [i,seat] of seats.slice(1).entries()) {
           const p = PK.AI_PROFILES[seat.profile];
           const stats = this.state.stats[seat.profile];
           const row = element('section', '', 'note-row');
           row.append(element('h3', seat.name));
           if (options.visibility === 'open') row.append(element('p', p.title + ' · ' + p.note));
+          const read = this.game.engine?.publicReads?.[i+1];
+          if (read?.hands) row.append(element('p', '本桌 '+read.hands+' 手，主动入池 '+read.voluntary+
+            ' 手，翻牌前加注 '+read.opens+' 手。','session-read'));
           row.append(element('p', stats ? `主动下注或加注 ${stats.bets} / ${stats.actions} 次。面对较大压力弃牌 ${stats.pressureFolds} / ${stats.facedPressure} 次。` : '还没有公开行动记录。'));
           const input = element('input');
           input.maxLength = 60;
@@ -287,6 +326,40 @@
         }
       }
       this.body.append(button('查看成就陈列', () => this.openShelf(), 'text-button'));
+    }
+
+    openLedger() {
+      const records = this.game.records;
+      if (!records.length) return;
+      this.heading('本桌账单','ledger');
+      const signed = n => (n>0 ? '+' : '') + PK.formatNum(n);
+      const values = [records[0].stacks[0],...records.map(r => r.stacks[0]+r.result.payouts[0])];
+      const net = values.at(-1)-PK.START_STACK;
+      const summary = element('div','','ledger-total');
+      summary.append(element('span','第 '+records.at(-1).handNo+' 手后　·　本桌净额'),
+        element('strong', signed(net),net>=0?'plus':'minus'));
+      const low = Math.min(...values)-100, hi = Math.max(...values)+100;
+      const y = n => (90-80*(n-low)/(hi-low)).toFixed(2);
+      const path = values.map((n,i) => (i*440/records.length).toFixed(2)+','+y(n)).join(' ');
+      const chart = element('figure','','ledger-chart');
+      chart.innerHTML = '<svg viewBox="-4 0 448 100" role="img" aria-label="每手结算后筹码走势">'+
+        '<path d="M0 '+y(values[0])+'h440" stroke="currentColor" stroke-dasharray="2 6" opacity=".45"/>'+
+        '<polyline fill="none" stroke="currentColor" stroke-width="2" points="'+path+'"/>'+
+        '<circle cx="440" cy="'+y(values.at(-1))+'" r="3.5" fill="currentColor"/></svg>';
+      chart.append(element('figcaption','最近 '+records.length+' 手　 ·　 '+PK.formatNum(values[0])+' → '+PK.formatNum(values.at(-1))+' 筹码'));
+      this.body.append(summary,chart);
+      const coach = this.game.options.coach !== 'off';
+      this.body.append(element('h3', coach ? '逐手复盘' : '每手盈亏'));
+      for (const record of [...records].reverse()) {
+        const row = element('div','','ledger-line');
+        const delta = record.result.payouts[0];
+        const hand = record.result.hands.find(h=>h.seat===0);
+        row.append(element('span','第 '+record.handNo+' 手'),element('span',hand?.name ||
+          (record.actions.some(a=>a.seat===0 && a.type==='fold') ? '弃牌' : '未摊牌')),
+          element('b',signed(delta),delta>0?'plus':delta<0?'minus':''));
+        if (coach && record.decisions.length) row.append(button('复盘',()=>this.openReview(record,true)));
+        this.body.append(row);
+      }
     }
 
     openShelf() {
@@ -411,21 +484,35 @@
 
     clearLiveHint() { $('coach-inline').classList.add('hidden'); }
 
-    renderCoach(block, engine) {
+    renderCoach(block, engine, played) {
       const advice = PK.coachAdvice(PK.readDecision(engine, 0));
       const tail = element('details', '', 'coach-reason');
       tail.append(element('summary', '教练为什么这么选'));
-      block.replaceChildren(element('strong', advice.title));
+      const head = element('div','','decision-head');
+      head.append(element('small','桌边教练'),element('strong',advice.title));
+      block.replaceChildren(head);
       if (advice.details.length) {
-        block.append(element('p', advice.basis), element('p', advice.oddsText, 'coach-odds'));
-        for (const line of advice.details) if (line !== advice.basis && line !== advice.oddsText) tail.append(element('p', line));
+        if (played) {
+          const actual = PK.rebuildHand(played.record,played.step).engine.act(0,played.action)[0];
+          block.append(element('p','你当时选了'+PK.describeAction(actual)+'　·　公共牌 '+(engine.board.map(c =>
+            PK.RANK_CHARS[c>>2]+PK.SUIT_SYMBOLS[c&3]).join(' ') || '尚未发出'),'review-choice'));
+          tail.open = true;
+        }
+        const context = advice.risk || advice.drawPrice || (engine.currentBet>0 && engine.publicActions.some(a =>
+          a.street === engine.street && (a.kind === 'raise' || a.kind === 'bet')) ? advice.basis : '');
+        if (context) block.append(element('p',context,'coach-context'));
+        block.append(element('p', advice.why), element('p', advice.oddsText, 'coach-odds'));
+        for (const line of advice.details)
+          if (line !== advice.why && line !== advice.oddsText && line !== context) tail.append(element('p', line));
         block.append(tail);
+        if (block.id==='coach-inline' && advice.raiseTo)
+          block.append(button('填入 '+PK.formatNum(advice.raiseTo),()=>this.game.hud.setRaise(advice.raiseTo),'use-size'));
       }
     }
 
     showLiveHint() {
       const { engine, options } = this.game;
-      if (!engine || engine.toAct !== 0 || options.coach !== 'live') return this.clearLiveHint();
+      if (!engine || engine.toAct !== 0 || options.coach !== 'live' || this.game.replaying) return this.clearLiveHint();
       const block = $('coach-inline');
       this.renderCoach(block, engine);
       block.classList.remove('hidden');
@@ -468,7 +555,7 @@
       }
     }
 
-    openReview(record) {
+    openReview(record, fromLedger = false) {
       if (!record?.decisions.length) return;
       const preferred = record.decisions.filter((d) => d.hasBet).at(-1) || record.decisions.at(-1);
       this.heading('教练复盘');
@@ -483,10 +570,12 @@
         return engine;
       });
       list.value = preferred.step;
-      const update = () => this.renderCoach(analysis, decisions[list.selectedIndex]);
+      const update = () => this.renderCoach(analysis, decisions[list.selectedIndex],
+        {record,step:Number(list.value),action:record.actions[Number(list.value)]});
       list.addEventListener('change', update);
       update();
       this.body.append(list, analysis, button('从这个决定重打', () => this.beginPractice(record, Number(list.value)), 'primary'));
+      if (fromLedger) this.body.append(button('回到账单',()=>this.openLedger(),'text-button'));
     }
 
     updateReplayPractice() {

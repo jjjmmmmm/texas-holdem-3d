@@ -101,32 +101,67 @@ def reception(g,m):
     text("Illuminated exit wayfinding","EXIT", (-3.158,2.31,2.51),.099,m["amber"],group,rotation=(math.pi/2,0,math.pi/2))
 
 
+def cushion(center, angle, group, m):
+    """Two gently gathered velvet faces joined along a piped edge."""
+    n = 30
+    verts, faces = [], []
+    for side in (-1, 1):
+        start = len(verts)
+        for row in range(n+1):
+            v = 2*row/n-1
+            for col in range(n+1):
+                u = 2*col/n-1
+                fullness = max(0,(1-u*u)*(1-v*v))**.48
+                pinch = .012*math.cos(17*u+v)*v**6 + .009*math.sin(15*v+u)*u**6
+                verts.append((.183*u*(1-.065*v*v),side*(.002+(.093+pinch)*fullness),
+                              .152*v*(1-.055*u*u)))
+                if row and col:
+                    k = start+row*(n+1)+col
+                    face = (k-n-2,k-n-1,k,k-1)
+                    faces.append(face if side == -1 else face[::-1])
+    border = [i for i in range(n)] + [i*(n+1)+n for i in range(n)] + [
+        (n+1)**2-1-i for i in range(n)] + [(n-i)*(n+1) for i in range(n)]
+    size = (n+1)**2
+    for a,b in zip(border,border[1:]+border[:1]):
+        faces.append((b,a,a+size,b+size))
+    pad = mesh("Copper velvet lumbar cushion",verts,faces,m["curtain"],group)
+    uv = pad.data.uv_layers.new()
+    for face in pad.data.polygons:
+        face.use_smooth = True
+        for loop in face.loop_indices:
+            x,_,z = verts[pad.data.loops[loop].vertex_index]
+            uv.data[loop].uv = (x/.36+.5,z/.31+.5)
+    cord = pipe("Cushion welt", [(verts[i][0],0,verts[i][2]) for i in border+[0]],.0032,m["leather"],group)
+    for item in (pad,cord):
+        item.location = center
+        item.rotation_euler = (-.21,0,angle)
+
+
 def social_room(g,m):
     group,lt=g["lounge"],g["light"]
     rug("Ox-blood patterned lounge wool", (5.14,-.57,8.32,3.18),m,group)
     place_model("mid_century_lounge_chair","Lounge walnut leather chair", (5.48,.86,.016),(.79,.84,.89),math.pi/2-.12,group)
     place_model("mid_century_lounge_chair","Window leather armchair", (6.64,-.18,.016),(.78,.83,.89),math.pi+.19,group)
-    coffee_table_round(7.56,2.50,group,m)
-    coffee_table_round(5.24,2.90,group,m)
-    lamp("Window floor lamp",7.96,2.99,0,1.34,m,group,lt)
-    lamp("Settee side lamp",5.22,2.94,.658,.51,m,group,lt)
-    borrowed_glasses([("Negroni",(6.94,.98,.482)),("Coffee",(7.56,2.49,.658))],group)
-    for x,y,z in [(6.94,.98,.481),(7.56,2.49,.655)]:
+    coffee_table_round(7.625,2.655,group,m)
+    coffee_table_round(5.15,2.77,group,m)
+    lamp("Window floor lamp",8.10,3.00,.016,1.34,m,group,lt)
+    lamp("Settee side lamp",5.15,2.77,.655,.51,m,group,lt)
+    borrowed_glasses([("Negroni",(6.76,1.17,.489)),("Coffee",(7.625,2.645,.663))],group)
+    for x,y,z in [(6.76,1.17,.481),(7.625,2.645,.655)]:
         coaster(x,y,z,group,m)
-    for i,(at,ang) in enumerate([((6.45,.78,.486),.09),((6.52,.74,.505),-.21)]):
+    for i,(at,ang) in enumerate([((6.27,.97,.4915),.09),((6.34,.93,.5125),-.21)]):
         book=box("House book cover", at,(.185,.252,.021),m["poster" if i else "leather"],group,.006)
         book.rotation_euler.z=ang
-    x,y=7.24,.66
+    x,y=7.06,.85
     lathe("Low snack bowl",(x,y,.480),[(.037,0),(.053,.017),(.072,.036),(.070,.041),(.060,.030),(.030,.009)],m["brass"],group)
     roasted=material("Roasted almond skin",(.35,.15,.051),.71)
     for i,(dx,dy) in enumerate([(-.025,.012),(.015,-.018),(.031,.016),(-.006,-.03),(.003,.022)]):
         nut=lathe("A few roasted almonds",(x+dx,y+dy,.503),
             [(.003,0),(.011,.005),(.013,.011),(.004,.016)],roasted,group,steps=12,scale=(1,.52,1))
         nut.rotation_euler.z=i*.91
-    for x,y,z,yaw in [(6.98,2.91,.579,-.15),(7.93,1.95,.628,1.14)]:
-        pillow=box("Copper velvet lumbar cushion",(x,y,z),(.245,.123,.200),m["curtain"],group,.057)
-        pillow.rotation_euler=(.18,0,yaw)
-    menu=box("Folded drinks menu in the lounge",(6.64,1.04,.487),(.161,.106,.008),m["cream"],group,.002)
+    cushion((6.84,2.81,.593),-.12,group,m)
+    cushion((7.89,1.78,.6345),-math.pi/2+.09,group,m)
+    menu=box("Folded drinks menu in the lounge",(6.46,1.23,.485),(.161,.106,.008),m["cream"],group,.002)
     menu.rotation_euler.z=-.12
     place_model("potted_plant_04","Lounge end plant",(7.98,-1.03,0),(.42,.43,.68),-.22,group)
     # A side street exists beyond the east windows. It uses the same licensed night plate as the front.

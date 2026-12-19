@@ -6,7 +6,7 @@ import bpy
 ROOT=Path(__file__).resolve().parent
 GAME=ROOT.parent
 sys.path.insert(0,str(ROOT))
-from layout import camera_walk_area
+from layout import camera_walk_area, VIP_HINGE
 
 context=bpy.context
 scene=context.scene
@@ -53,8 +53,8 @@ def members(name):
 
 context.view_layer.update()
 architecture=members("00_Architecture")
-leaf=[obj for obj in architecture if "VIP entry" in obj.name and ("door leaf" in obj.name or "handle" in obj.name)]
-assert len(leaf)==2
+leaf=[obj for obj in architecture if obj.name.startswith("VIP entry moving ")]
+assert len(leaf)==19
 ceiling=members("Ceiling and beams")
 exterior=members("Street and steps")
 built=combine("Backdrop",[obj for obj in architecture if obj not in leaf and obj not in ceiling and obj not in exterior])
@@ -71,7 +71,7 @@ built["walk"]={
 }
 combine("Ceiling",ceiling)
 combine("Street",exterior)
-combine("VipDoor",leaf,(2.38,3.18,0))
+combine("VipDoor",leaf,VIP_HINGE)
 combine("EntryDecor",members("01_Entrance"))
 combine("LoungeDecor",members("05_Lounge"))
 combine("PublicDecor",members("06_Decorations"))

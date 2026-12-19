@@ -9,7 +9,7 @@
     const suit = card & 3;
     const el = document.createElement('span');
     el.className = 'pcard ' + ((suit === 1 || suit === 2) ? 'red' : 'black') + (extra ? ' ' + extra : '');
-    el.innerHTML = `<b>${PK.RANK_CHARS[rank]}</b><i>${PK.SUIT_SYMBOLS[suit]}</i><i class="big">${PK.SUIT_SYMBOLS[suit]}</i>`;
+    el.innerHTML = `<b>${rank === 8 ? '10' : PK.RANK_CHARS[rank]}</b><i>${PK.SUIT_SYMBOLS[suit]}</i><i class="big">${PK.SUIT_SYMBOLS[suit]}</i>`;
     return el;
   }
 
@@ -62,7 +62,7 @@
         const el = document.createElement('div');
         el.className = 'seat' + (s.hero ? ' hero' : '');
         el.id = 'seat-' + i;
-        el.innerHTML = `<div class="bubble"></div><div class="plate"><div class="avatar">${s.initial}</div>` +
+        el.innerHTML = `<div class="bubble"></div><div class="plate"><div class="avatar">${s.hero ? '♠' : String(i+1).padStart(2,'0')}</div>` +
           `<div class="meta"><div class="name">${s.name}<span class="tag">${s.title}</span>` +
           `<span class="role d">D</span><span class="role sb">SB</span><span class="role bb">BB</span></div>` +
           `<div class="stack"></div><div class="hand"></div></div><div class="bet"></div></div>`;
@@ -107,7 +107,7 @@
       });
       slider.addEventListener('keydown', (e) => {
         const r = this.range;
-        const step = e.shiftKey ? 1000 : 100;
+        const step = e.shiftKey ? 1000 : PK.CHIP_UNIT;
         if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') this.setRaise(r.value - step);
         else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') this.setRaise(r.value + step);
         else if (e.key === 'Home') this.setRaise(r.min);
@@ -258,7 +258,7 @@
     setRaise(v) {
       const r = this.range;
       let x = v;
-      if (x < r.max) x = Math.max(r.min, Math.round(x / 100) * 100);        // 以 100 为步进
+      if (x < r.max) x = Math.max(r.min, Math.round(x / PK.CHIP_UNIT) * PK.CHIP_UNIT);
       r.value = PK.clamp(x, r.min, r.max);
       this.renderSlider();
     }
@@ -302,8 +302,8 @@
         : '跟注';
       raise.disabled = !legal.raise;
       $('actions').querySelector('.raise-row').classList.toggle('hidden', !legal.raise);
-      if (legal.raiseLocked && !legal.raise) $('act-raise').innerHTML = '不能再加注 <small>对方不足额全下</small>';
       this.renderSlider();
+      if (!legal.raise) raise.innerHTML = legal.raiseLocked ? '不能再加注 <small>对方不足额全下</small>' : '无法加注';
     }
 
     // ------------------------------------------------------------ 结算面板

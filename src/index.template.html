@@ -35,7 +35,13 @@
 <div id="hud">
   <header id="topbar">
     <div id="info" role="status" aria-live="polite">
-      <div class="brand"><span class="suit">♠</span><span>留灯酒馆<small>TEXAS HOLD’EM</small></span></div>
+      <div class="brand">
+        <svg viewBox="0 0 54 62" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+          <path d="M27 1v8M16 10h22M21 10 8 21h38L33 10M13 22l4 24 10 9 10-9 4-24M14 48l13 12 13-12M6 28l-4 2m6 5-5 4m45-11 4 2m-6 5 5 4"/>
+          <path fill="currentColor" stroke="none" d="M27 24c-2 5-9 8-9 13 0 5 6 6 8 2l-2 7h6l-2-7c2 4 8 3 8-2 0-5-7-8-9-13"/>
+        </svg>
+        <span>留灯酒馆<small>LATE LAMP</small></span>
+      </div>
       <div class="stat"><label>底池</label><b id="info-pot">0</b></div>
       <div class="stat"><label>轮次</label><b id="info-street">—</b></div>
       <div class="stat"><label>盲注</label><b id="info-blinds">100 / 200</b></div>
@@ -43,10 +49,9 @@
       <div class="stat actor" id="info-actor-wrap"><label>当前行动</label><b id="info-actor">—</b></div>
     </div>
     <nav id="toolbar">
-      <button id="btn-table" class="tool" type="button">入座开桌</button>
-      <button id="btn-bar" class="tool" type="button">吧台酒单</button>
+      <button id="btn-bar" class="tool" type="button"><svg viewBox="0 0 24 24"><path d="M3 5h18l-9 10zM12 15v6m-4 0h8M7 9h10m-1 0 4-7"/></svg><span>吧台酒单</span></button>
       <details id="camera-menu">
-        <summary class="tool" aria-label="机位">机位 <span id="camera-selection">吧台正面</span></summary>
+        <summary class="tool" aria-label="机位"><svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg><span id="camera-selection">吧台正面</span></summary>
         <div class="camera-list">
           <div id="gallery-cameras" class="camera-grid" role="group" aria-label="酒馆机位">
             <button type="button" data-view="overview">酒馆全景</button>
@@ -70,13 +75,22 @@
           </div>
         </div>
       </details>
+      <button id="btn-notebook" class="tool" type="button"><svg viewBox="0 0 24 24"><path d="M5 3h14v18H5zM8 3v18m3-14h5m-5 4h3"/></svg>手记</button>
+      <button id="btn-puzzles" class="tool" type="button"><svg viewBox="0 0 24 24"><path d="m7 17-3 1L1 5l10-2 .6 3M10 6l12 2-2 14-12-2zM15 11l2 3-3 3-2-3z"/></svg>练习</button>
+      <button id="btn-replay" class="tool disabled" title="完成一手后可回放"><svg viewBox="0 0 24 24"><path d="M4 9a9 9 0 1 1 0 7M4 4v6h6M11 9l5 3-5 3z"/></svg>回放</button>
+      <button id="btn-settings" class="tool" title="设置" aria-label="设置"><svg viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h11m4 0h3"/><circle cx="9" cy="7" r="2.4"/><circle cx="16" cy="17" r="2.4"/></svg>设置</button>
       <button id="btn-leave" class="tool hidden" type="button">结束本桌</button>
-      <button id="btn-notebook" class="tool" type="button">手记</button>
-      <button id="btn-puzzles" class="tool" type="button">练习</button>
-      <button id="btn-replay" class="tool disabled" title="完成一手后可回放">回放</button>
-      <button id="btn-settings" class="tool" title="设置" aria-label="设置">设置</button>
     </nav>
   </header>
+  <div id="welcome">
+    <div class="inscription">TEXAS HOLD’EM</div>
+    <button id="btn-table" type="button">入座开桌<svg viewBox="0 0 36 16" fill="none" stroke="currentColor"><path d="M1 8h33L25 1m9 7-9 7"/></svg></button>
+  </div>
+  <div id="jukebox">
+    <button id="music-toggle" type="button" aria-label="播放音乐"><span class="vinyl"></span></button>
+    <span><small>KEVIN MACLEOD</small><b id="song-title"></b></span>
+    <button id="music-next" type="button" aria-label="下一首" title="下一首"><svg viewBox="0 0 24 24"><path d="m5 5 10 7-10 7zM18 5v14"/></svg></button>
+  </div>
 
   <div id="board" class="card-row" aria-label="公共牌"></div>
   <div id="table-equity" role="status"></div>
@@ -127,6 +141,7 @@
       <tbody></tbody>
     </table>
     <div id="res-pots"></div>
+    <button type="button" id="res-ledger">本桌账单</button>
     <div class="foot">
       <button type="button" id="res-review" class="hidden">教练复盘</button>
       <button type="button" id="res-replay">查看本局回放</button>

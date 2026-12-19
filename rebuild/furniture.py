@@ -316,12 +316,12 @@ def main_furniture(g,m):
     front_bar(g,m)
     rear_bar(g["bar"],m)
     group = g["lounge"]
-    place_model("sofa_02","Long Chesterfield", (7.91,1.3,0), (2.40,.87,.84), -math.pi/2, group)
-    place_model("sofa_02","Cognac settee", (6.40,2.83,0), (1.78,.82,.76), 0, group)
-    rect("Walnut tea table top", (6.24,.47,7.40,1.21), .448,.066,m["walnut"],group,.045)
-    for x in [6.31,7.33]:
-        for y in [.55,1.13]:
-            lathe("Tea table inset taper", (x,y,0), [(.037,.006),(.041,.018),(.035,.075),(.030,.140),(.047,.404)], m["walnut"],group)
+    place_model("sofa_02","Long Chesterfield", (7.91,1.10,.016), (2.40,.87,.84), -math.pi/2, group)
+    place_model("sofa_02","Cognac settee", (6.40,2.83,.016), (1.78,.82,.76), 0, group)
+    rect("Walnut tea table top", (6.06,.66,7.22,1.40), .448,.066,m["walnut"],group,.045)
+    for x in [6.13,7.15]:
+        for y in [.74,1.32]:
+            lathe("Tea table inset taper", (x,y,0), [(.037,.016),(.041,.024),(.035,.075),(.030,.140),(.047,.416)], m["walnut"],group)
     rect("Reception cupboard", plan.RECEPTION, .480,.960,m["walnut"],g["entrance"],.036)
     rect("Reception solid top", (5.20,-2.98,6.64,-2.36), .978,.076,m["walnut"],g["entrance"],.025)
 
